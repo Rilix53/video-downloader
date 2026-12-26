@@ -12,16 +12,26 @@ MP4 und MP3 lassen sich herunterladen. Aufbau und Regeln der App stehen in `CLAU
 
 ## Was auf Laptop B passiert ist
 
-Vermutlich ist die intelligente App-Steuerung (Smart App Control) von Windows 11 aktiv. Dafür sprechen die
-Meldungen; der Status selbst wurde noch nicht abgefragt.
+**Ergebnis vom 2026-12-26:** Die App läuft auf Laptop B, auch bei eingeschalteter App-Steuerung (Smart App Control).
+
+- Die App-Steuerung war zuerst aktiv (`On`) und hat die Dateien unten blockiert. Der Nutzer hat sie selbst aus- und
+  danach wieder eingeschaltet.
+- Bei `On` geprüft: `Video-Downloader starten.bat` liefert die Seite, alle automatischen Tests, ein YouTube-Video als
+  MP4 und MP3 geladen und fehlerfrei dekodiert, keine neue Blockierung im Windows-Protokoll.
+- `einrichten.bat` lief komplett bei `Off` durch. Bei `On` wurde nur ihre Startprobe (`app.tools --check`) wiederholt.
+- **Ursache unklar:** `ffprobe.exe` aus `yt-dlp.FFmpeg` war um 13:12 Uhr blockiert, dieselbe Datei startet nach dem
+  Aus- und Einschalten. Eine neue ffmpeg-Fassung könnte wieder blockiert werden.
+- Laptop B hat einen ARM64-Prozessor. Installiert sind `yt-dlp.FFmpeg` (ARM64, wird benutzt) und `Gyan.FFmpeg` (x64).
+  Beide starten bei `On`, der Code bleibt daher bei `yt-dlp.FFmpeg`.
 
 | Blockiert | Meldung | Stand |
 |---|---|---|
 | `einrichten.bat` | Warnung ohne „Trotzdem ausführen“ | Gelöst: in den Eigenschaften der ZIP-Datei „Zulassen“ anhaken, erst danach entpacken |
 | `pydantic_core` (FastAPI) | „DLL load failed … Anwendungssteuerungsrichtlinie“ | Gelöst: Backend läuft auf Starlette, ohne kompilierte Pakete |
-| DLLs in `yt-dlp.exe` | „Ein Teil dieser App wurde blockiert“ | Umgebaut: yt-dlp läuft als Python-Paket. **Auf Laptop B noch nicht getestet** |
-| `ffprobe.exe` (Paket `yt-dlp.FFmpeg`) | `[WinError 4551]` | **Offen** |
-| `ffmpeg.exe` (gleiches Paket) | nicht bekannt | **Offen**, vermutlich auch blockiert |
+| DLLs in `yt-dlp.exe` | „Ein Teil dieser App wurde blockiert“ | Umgebaut: yt-dlp läuft als Python-Paket, auf Laptop B bei `On` getestet |
+| `ffprobe.exe` (Paket `yt-dlp.FFmpeg`) | `[WinError 4551]` | Startet jetzt bei `On`, Ursache unklar (siehe oben) |
+| `ffmpeg.exe` (gleiches Paket) | nicht bekannt | Startet bei `On` |
+| DLLs in Git für ARM64 | `failed to load library 'libcurl-4.dll'` | Gelöst: x64-Fassung (`winget install … --architecture x64`) läuft bei `On` |
 
 Python selbst startet auf Laptop B. `deno.exe` ist gültig signiert, ffmpeg und ffprobe sind unsigniert, auch
 die Fassung von Gyan.
@@ -49,6 +59,8 @@ cd C:\Projekte\video-downloader
 - Mit `git clone` geholte Dateien tragen normalerweise keine Internet-Markierung, „Zulassen“ entfällt dann.
 
 ## Nächste Schritte
+
+Zurzeit ist nichts offen. Die Schritte gelten, falls Windows wieder etwas blockiert.
 
 1. **Status abfragen** (`On`, `Evaluation` oder `Off`):
 
