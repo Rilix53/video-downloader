@@ -16,19 +16,20 @@ META = "@@META "
 MAX_ENTRIES = 500  # je Playlist
 
 
-def _base_args(tools: Tools, cookies: Path | None) -> list[str]:
+def _base_args(tools: Tools, cookies: Path | None, headers: dict[str, str] | None) -> list[str]:
     return [
         *tools.ytdlp, "--ignore-config", "--no-playlist",
         "--encoding", "utf-8", "--color", "never",
         "--ffmpeg-location", str(tools.ffmpeg_dir),
         *(["--cookies", str(cookies)] if cookies else []),
+        *(part for name, value in (headers or {}).items() for part in ("--add-headers", f"{name}:{value}")),
     ]
 
 
 def info_args(tools: Tools, url: str, cookies: Path | None = None, *, playlist: bool = False,
-              upcoming: bool = False) -> list[str]:
+              upcoming: bool = False, headers: dict[str, str] | None = None) -> list[str]:
     return [
-        *_base_args(tools, cookies),
+        *_base_args(tools, cookies, headers),
         *(["--yes-playlist"] if playlist else []),
         # Angekündigte Streams haben noch keine Formate, Titel und Startzeit aber schon.
         *(["--ignore-no-formats-error"] if upcoming else []),
@@ -38,7 +39,8 @@ def info_args(tools: Tools, url: str, cookies: Path | None = None, *, playlist: 
 
 
 def download_args(tools: Tools, url: str, kind: str, height: int | None, cookies: Path | None = None, *,
-                  item: int | None = None, live: str | None = None) -> list[str]:
+                  item: int | None = None, live: str | None = None,
+                  headers: dict[str, str] | None = None) -> list[str]:
     if kind == "mp3":
         formats = "ba[protocol^=m3u8]/b/ba" if live else "ba/b"
         selection = ["-f", formats, "-x", "--audio-format", "mp3", "--audio-quality", "0"]
@@ -58,7 +60,7 @@ def download_args(tools: Tools, url: str, kind: str, height: int | None, cookies
         # Ein Livestream endet nie von selbst: mit Rückgabewert 101 abbrechen statt endlos laden.
         selection += ["--break-match-filters", "!is_live"]
     return [
-        *_base_args(tools, cookies),
+        *_base_args(tools, cookies, headers),
         *(["--yes-playlist", "--playlist-items", str(int(item))] if item else ["--playlist-items", "1"]),
         *selection,
         # Kurzer fester Name im Arbeitsordner: Windows erlaubt nur 260 Zeichen pro Pfad.

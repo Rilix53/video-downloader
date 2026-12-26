@@ -30,6 +30,14 @@ if mode == "http403":
     print("WARNING: [x] zweiter Versuch", file=sys.stderr)
     print("ERROR: [x] 1: Unable to download webpage: HTTP Error 403: Forbidden", file=sys.stderr)
     sys.exit(1)
+if mode == "seite":
+    print(f"ERROR: Unsupported URL: {url}", file=sys.stderr)
+    sys.exit(1)
+if mode in ("strom.m3u8", "abgelaufen.m3u8"):
+    allowed = "Referer:https://example.com/seite" in args and "User-Agent:Testbrowser" in args and "--cookies" in args
+    if not allowed or mode == "abgelaufen.m3u8":
+        print("ERROR: [generic] HTTP Error 403: Forbidden", file=sys.stderr)
+        sys.exit(1)
 if mode == "laeuft-live" and "--break-match-filters" in args:
     sys.exit(101)
 

@@ -54,6 +54,8 @@ ffmpeg und Deno kommen über winget (`yt-dlp.FFmpeg`, `DenoLand.Deno`), yt-dlp �
 - Aufnahmen nie ungefragt löschen: `aufnahme.json` im Arbeitsordner kennzeichnet sie, `rescue()` rettet sie beim Start.
 - Programme nur über `process.popen` starten: Das Job-Objekt beendet sie, wenn die App endet.
 - URLs nur technisch prüfen (`validation.py`: http/https, Hostname, gültige Zeichen), keine Sperrlisten für Seiten.
+- Ausweichweg (`media.py`): nur bei „Unsupported URL“ liest ein Wegwerf-Browser die Videoadresse mit. Header und Cookies
+  dieses Fensters bleiben im Arbeitsspeicher und im Arbeitsordner des Jobs. Kein DRM umgehen.
 - Fehler landen mit Rückgabewert, HTTP-Status und Programmausgabe in `logs/app.log` (`log.py`), nie Cookies oder
   Zugangsdaten aus Adressen.
 - Dateien nur über die Job-ID ausliefern und prüfen, dass der aufgelöste Pfad in `downloads/` liegt.

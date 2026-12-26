@@ -40,6 +40,12 @@ Auf Wunsch bekommen die Dateien die Nummer aus der Playlist vorangestellt. Angez
 - Wird das Fenster mitten in einer Aufnahme geschlossen, rettet die App das Aufgenommene beim nächsten Start.
 - Schon beendete Streams lädst du wie ein normales Video.
 
+## Unbekannte Webseiten
+
+Kennt yt-dlp eine Seite nicht, öffnet die App sie kurz in Edge oder Chrome und sucht dort höchstens 20 Sekunden nach
+der Videoadresse. Startet das Video nicht von selbst, klicke im Fenster auf Abspielen. Danach schließt es sich.
+Kopiergeschützte Videos (DRM) gehen auch so nicht.
+
 ## Videos hinter einer Anmeldung
 
 1. **Bei einer Webseite anmelden** aufklappen, die Adresse der Webseite einfügen, **Anmeldefenster öffnen** klicken.

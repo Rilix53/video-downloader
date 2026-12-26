@@ -18,6 +18,8 @@ from pathlib import Path
 from . import process, ytdlp
 from .errors import AppError
 from .log import hide_credentials, log_failure
+from .login import to_netscape
+from .media import Media, MediaFinder
 from .tools import Tools
 
 log = logging.getLogger(__name__)
@@ -96,7 +98,7 @@ class Job:
     item: int | None = None  # Position auf einer Seite mit mehreren Videos
     live: str | None = None  # "now" oder "upcoming": aufnehmen statt herunterladen
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    # queued, downloading, processing, done, error, cancelled; bei Aufnahmen auch waiting und recording
+    # queued, searching (im Browser), downloading, processing, done, error, cancelled; bei Aufnahmen auch waiting und recording
     status: str = "queued"
     percent: float | None = None
     speed: float | None = None
@@ -138,11 +140,13 @@ def recorded_file(folder: Path) -> tuple[Path, int] | None:
 
 class JobManager:
     def __init__(self, downloads: Path, find_tools: Callable[[], Tools],
-                 copy_cookies: Callable[[str, Path], Path | None] = lambda url, folder: None):
+                 copy_cookies: Callable[[str, Path], Path | None] = lambda url, folder: None,
+                 finder: MediaFinder | None = None):
         self.downloads = downloads.resolve()
         self._work = self.downloads / ".tmp"
         self._find_tools = find_tools
         self._copy_cookies = copy_cookies
+        self._finder = finder
         self._jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(MAX_PARALLEL, thread_name_prefix="download")
@@ -210,7 +214,7 @@ class JobManager:
         if recording:
             if running:
                 process.kill_tree(running)
-        elif job.status in ("queued", "waiting"):  # noch nichts aufgenommen
+        elif job.status in ("queued", "waiting", "searching"):  # noch nichts aufgenommen
             self.cancel(job_id)
         return job
 
@@ -296,9 +300,33 @@ class JobManager:
         return {"id": meta["id"], "title": meta["title"], "filepath": str(target)}
 
     def _download(self, job: Job, folder: Path) -> dict:
+        """Lädt mit yt-dlp. Kennt es die Seite nicht, sucht der Browser die Videoadresse."""
+        media = self._finder.known(job.url) if self._finder and not job.item else None
+        try:
+            return self._fetch(job, folder, media)
+        except AppError as error:
+            # Gefundene Adressen laufen oft nach einiger Zeit ab: dann einmal neu suchen.
+            search = "HTTP Error 4" in error.output if media else error.code == "unsupported"
+            if not search or not self._finder or job.item or not self._set(job, status="searching", percent=None,
+                                                                           speed=None, eta=None):
+                raise
+            media = self._finder.find_instead(error, job.url, self._copy_cookies(job.url, folder),
+                                              lambda: job.status == "cancelled")
+        for rest in folder.glob("v*"):
+            rest.unlink()  # sonst setzt yt-dlp den ersten Versuch mit einer anderen Adresse fort
+        self._set(job, status="waiting" if job.live else "downloading")
+        return self._fetch(job, folder, media)
+
+    def _fetch(self, job: Job, folder: Path, media: Media | None) -> dict:
         tools = self._find_tools()
-        args = ytdlp.download_args(tools, job.url, job.kind, job.height, self._copy_cookies(job.url, folder),
-                                   item=job.item, live=job.live)
+        if media:
+            cookies = folder / "cookies.txt"
+            cookies.write_text(to_netscape(media.cookies), "utf-8", newline="\n")
+        else:
+            cookies = self._copy_cookies(job.url, folder)
+        title = {"title": media.title} if media and media.title else {}
+        args = ytdlp.download_args(tools, media.url if media else job.url, job.kind, job.height, cookies,
+                                   item=job.item, live=job.live, headers=media.headers if media else None)
         running = self._start_process(job, args, tools, folder)
         if running is None:
             return {}
@@ -313,7 +341,7 @@ class JobManager:
                 if line.startswith(ytdlp.SIZES):
                     progress.set_sizes(json.loads(line[len(ytdlp.SIZES):]) or [])
                 elif line.startswith(ytdlp.META):
-                    meta = json.loads(line[len(ytdlp.META):])
+                    meta = json.loads(line[len(ytdlp.META):]) | title
                     marker = {**meta, "kind": job.kind, "number": job.number}
                     (folder / MARKER).write_text(json.dumps(marker), "utf-8")
                     self._set(job, status="recording", started=time.monotonic())
@@ -323,7 +351,7 @@ class JobManager:
                 elif line.startswith(ytdlp.CONVERTING) and progress.complete and not job.live:
                     self._set(job, status="processing", speed=None, eta=None)
                 elif line.startswith(ytdlp.DONE):
-                    result = json.loads(line[len(ytdlp.DONE):])
+                    result = json.loads(line[len(ytdlp.DONE):]) | title
             reader.join()
         if job.status != "cancelled" and (running.returncode != 0 or not result.get("filepath")):
             error = ytdlp.classify_error("".join(errors), running.returncode)

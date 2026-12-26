@@ -66,6 +66,38 @@ def to_netscape(cookies: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def from_netscape(text: str) -> list[dict]:
+    """Gegenstück zu to_netscape, in der Form, die der Browser zum Setzen erwartet."""
+    cookies = []
+    for line in text.splitlines():
+        http_only = line.startswith("#HttpOnly_")
+        fields = line.removeprefix("#HttpOnly_").split("\t")
+        if len(fields) != 7 or (line.startswith("#") and not http_only):
+            continue
+        domain, _, path, secure, expires, name, value = fields
+        cookie = {"name": name, "value": value, "path": path, "secure": secure == "TRUE", "httpOnly": http_only}
+        if domain.startswith("."):
+            cookie["domain"] = domain
+        else:  # gilt nur für genau diesen Host
+            cookie["url"] = f"{'https' if cookie['secure'] else 'http'}://{domain}{path}"
+        if cookie["secure"]:
+            cookie["sameSite"] = "None"  # sonst fehlt es in eingebetteten Playern
+        if int(expires):
+            cookie["expires"] = int(expires)
+        cookies.append(cookie)
+    return cookies
+
+
+def remove_profile(profile: Path) -> None:
+    # Der Browser gibt seine Dateien manchmal erst kurz nach dem Schließen frei.
+    for _ in range(50):
+        shutil.rmtree(profile, ignore_errors=True)
+        if not profile.exists():
+            return
+        time.sleep(0.1)
+    log.warning("Browser-Profil konnte nicht gelöscht werden: %s", profile)
+
+
 class LoginManager:
     def __init__(self, folder: Path, open_browser: Callable[[Path, str], Browser] = Browser):
         self._folder = folder
@@ -120,7 +152,7 @@ class LoginManager:
     def clean_up(self) -> None:
         """Löscht Browser-Profile, die nach einem Absturz liegen geblieben sind."""
         for profile in self._folder.glob(PROFILE_PREFIX + "*"):
-            self._remove_profile(profile)
+            remove_profile(profile)
 
     def shutdown(self) -> None:
         self._finish.set()
@@ -144,7 +176,7 @@ class LoginManager:
             error = AppError("internal")
         finally:
             if profile:
-                self._remove_profile(profile)
+                remove_profile(profile)
             with self._lock:
                 self._site, self._error = None, error
 
@@ -164,13 +196,3 @@ class LoginManager:
             return cookies
         finally:
             browser.close()
-
-    @staticmethod
-    def _remove_profile(profile: Path) -> None:
-        # Der Browser gibt seine Dateien manchmal erst kurz nach dem Schließen frei.
-        for _ in range(50):
-            shutil.rmtree(profile, ignore_errors=True)
-            if not profile.exists():
-                return
-            time.sleep(0.1)
-        log.warning("Browser-Profil konnte nicht gelöscht werden: %s", profile)

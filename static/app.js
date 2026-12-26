@@ -316,6 +316,7 @@ function formatSize(bytes) {
 function statusText(job) {
   switch (job.status) {
     case "queued": return "Wartet, bis ein anderer Download fertig ist";
+    case "searching": return "Sucht das Video im Browser. Startet es dort nicht von selbst, klicke auf Abspielen.";
     case "waiting": return job.live === "upcoming" ? "Wartet auf den Beginn des Streams" : "Verbindung zum Stream wird hergestellt…";
     case "recording": return `Nimmt auf: ${formatTime(job.elapsed ?? 0)}, ${formatSize(job.size ?? 0)}`;
     case "processing": return "Wird zusammengefügt oder umgewandelt…";

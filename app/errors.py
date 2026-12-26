@@ -12,6 +12,7 @@ MESSAGES = {
     "blocked": (503, "Windows blockiert ein benötigtes Programm (App-Steuerung oder Virenschutz)."),
     # yt-dlp
     "unsupported": (422, "Diese Seite wird nicht unterstützt oder zeigt kein Video. Falls man sich dort anmelden muss: unten „Bei einer Webseite anmelden“ nutzen."),
+    "no_media": (422, "Auf dieser Seite wurde auch im Browser kein Video gefunden. Startet es nicht von selbst, prüfe noch einmal und klicke im Browserfenster auf Abspielen."),
     "private": (422, "Dieses Video ist privat."),
     "login_required": (422, "Für dieses Video ist eine Anmeldung nötig. Nutze unten „Bei einer Webseite anmelden“ und prüfe die Adresse danach noch einmal."),
     "geo_blocked": (422, "Dieses Video ist in deiner Region gesperrt."),

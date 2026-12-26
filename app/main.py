@@ -21,7 +21,8 @@ from . import process, ytdlp
 from .errors import AppError
 from .jobs import JobManager
 from .log import log_failure, logging_to
-from .login import LoginManager
+from .login import LoginManager, to_netscape
+from .media import Media, MediaFinder
 from .tools import Tools, find_tools as default_find_tools
 from .validation import validate_url
 
@@ -70,9 +71,11 @@ def create_app(
     find_tools: Callable[[], Tools] = default_find_tools,
     logins: LoginManager | None = None,
     log_file: Path = ROOT / "logs" / "app.log",
+    finder: MediaFinder | None = None,
 ) -> Starlette:
     logins = logins or LoginManager(ROOT / "logins")
-    jobs = JobManager(downloads, find_tools, logins.copy_for)
+    finder = finder or MediaFinder(ROOT / "logins")
+    jobs = JobManager(downloads, find_tools, logins.copy_for, finder)
 
     @asynccontextmanager
     async def lifespan(_: Starlette):
@@ -112,9 +115,26 @@ def create_app(
     def fetch_info(raw_url: str, playlist: bool) -> dict:
         url = validate_url(raw_url)
         tools = find_tools()
+        try:
+            return ytdlp.parse_info(read_info(tools, url, playlist))
+        except AppError as error:
+            if error.code != "unsupported":
+                raise
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                media = finder.find_instead(error, url, logins.copy_for(url, Path(folder)))
+        found = ytdlp.parse_info(read_info(tools, url, False, media))
+        return found | {"title": media.title or found["title"]}
+
+    def read_info(tools: Tools, url: str, playlist: bool, media: Media | None = None) -> dict:
         for upcoming in (False, True):
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-                args = ytdlp.info_args(tools, url, logins.copy_for(url, Path(folder)), playlist=playlist, upcoming=upcoming)
+                if media:
+                    cookies = Path(folder) / "cookies.txt"
+                    cookies.write_text(to_netscape(media.cookies), "utf-8", newline="\n")
+                    args = ytdlp.info_args(tools, media.url, cookies, upcoming=upcoming, headers=media.headers)
+                else:
+                    cookies = logins.copy_for(url, Path(folder))
+                    args = ytdlp.info_args(tools, url, cookies, playlist=playlist, upcoming=upcoming)
                 exit_code, stdout, stderr = process.run(args, tools, INFO_TIMEOUT)
             if exit_code == 0:
                 break
@@ -122,10 +142,9 @@ def create_app(
             if upcoming or error.code != "upcoming":
                 raise error
         try:
-            data = json.loads(stdout)
+            return json.loads(stdout)
         except ValueError:
             raise AppError("unknown") from None
-        return ytdlp.parse_info(data)
 
     async def info(request: Request):
         body = await read_body(request, {"url", "playlist"})
