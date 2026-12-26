@@ -1,12 +1,19 @@
-"""Findet yt-dlp, ffmpeg und Deno: erst im PATH, dann in den WinGet-Ordnern."""
+"""Findet ffmpeg und Deno (erst im PATH, dann in den WinGet-Ordnern) und startet yt-dlp als Python-Paket.
+
+Die yt-dlp.exe wird nicht benutzt: Sie enthält unsignierte DLLs, die die App-Steuerung von Windows 11 blockiert.
+"""
 
 import os
 import subprocess
 import sys
 from dataclasses import dataclass
+from importlib.util import find_spec
 from pathlib import Path
 
 from .errors import AppError
+
+# -I: Module nur aus der .venv laden, nie aus dem Arbeitsordner.
+YTDLP = [sys.executable, "-I", "-m", "yt_dlp"]
 
 
 @dataclass(frozen=True)
@@ -39,14 +46,13 @@ def find_tools(search_path: str | None = None, winget_dir: Path | None = None) -
     if search_path is None:
         search_path = os.environ.get("PATH", "")
     winget_dir = winget_dir or _winget_packages()
-    ytdlp = _find("yt-dlp.exe", search_path, winget_dir)
-    if ytdlp is None:
+    if find_spec("yt_dlp") is None:
         raise AppError("ytdlp_missing")
     ffmpeg = _find("ffmpeg.exe", search_path, winget_dir, sibling="ffprobe.exe")
     if ffmpeg is None:
         raise AppError("ffmpeg_missing")
     deno = _find("deno.exe", search_path, winget_dir)
-    return Tools([str(ytdlp)], ffmpeg.parent, deno.parent if deno else None)
+    return Tools(list(YTDLP), ffmpeg.parent, deno.parent if deno else None)
 
 
 def missing_packages(search_path: str | None = None, winget_dir: Path | None = None) -> list[str]:
@@ -55,16 +61,15 @@ def missing_packages(search_path: str | None = None, winget_dir: Path | None = N
         search_path = os.environ.get("PATH", "")
     winget_dir = winget_dir or _winget_packages()
     needed = [
-        ("yt-dlp.yt-dlp", "yt-dlp.exe", None),
         ("yt-dlp.FFmpeg", "ffmpeg.exe", "ffprobe.exe"),
         ("DenoLand.Deno", "deno.exe", None),
     ]
     return [package for package, name, sibling in needed if _find(name, search_path, winget_dir, sibling) is None]
 
 
-def start_problem(command: list[str]) -> str | None:
+def start_problem(command: list[str], name: str | None = None) -> str | None:
     """Startet ein Programm probeweise und nennt den Grund, falls das nicht geht."""
-    name = Path(command[0]).name
+    name = name or Path(command[0]).name
     try:
         result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
                                 encoding="utf-8", errors="replace")
@@ -79,14 +84,15 @@ def start_problem(command: list[str]) -> str | None:
 def check_start() -> list[str]:
     """Prüft, ob Windows alle benötigten Programme starten lässt."""
     found = find_tools()
+    ytdlp_problem = start_problem([*found.ytdlp, "--version"], "yt-dlp")
     commands = [
-        [*found.ytdlp, "--version"],
         [str(found.ffmpeg_dir / "ffmpeg.exe"), "-version"],
         [str(found.ffmpeg_dir / "ffprobe.exe"), "-version"],
     ]
     if found.deno_dir:
         commands.append([str(found.deno_dir / "deno.exe"), "--version"])
-    return [problem for command in commands if (problem := start_problem(command))]
+    problems = [ytdlp_problem, *map(start_problem, commands)]
+    return [problem for problem in problems if problem]
 
 
 if __name__ == "__main__":  # für einrichten.bat

@@ -8,8 +8,8 @@ MESSAGES = {
     "bad_request": (422, "Die Anfrage ist unvollständig oder ungültig."),
     "forbidden": (403, "Diese Anfrage ist nicht erlaubt."),
     # Werkzeuge
-    "ytdlp_missing": (503, "yt-dlp wurde nicht gefunden. Installiere es mit: winget install yt-dlp.yt-dlp"),
-    "ffmpeg_missing": (503, "ffmpeg wurde nicht gefunden. Installiere es mit: winget install yt-dlp.FFmpeg"),
+    "ytdlp_missing": (503, "yt-dlp wurde nicht gefunden. Doppelklicke noch einmal auf „einrichten“."),
+    "ffmpeg_missing": (503, "ffmpeg wurde nicht gefunden. Doppelklicke noch einmal auf „einrichten“."),
     "blocked": (503, "Windows blockiert ein benötigtes Programm (App-Steuerung oder Virenschutz)."),
     # yt-dlp
     "unsupported": (422, "Diese Seite wird nicht unterstützt oder enthält kein Video."),
@@ -27,7 +27,7 @@ MESSAGES = {
     "timeout": (504, "Die Seite hat zu lange nicht geantwortet. Versuche es noch einmal."),
     "disk_full": (507, "Auf dem Laufwerk ist kein Speicherplatz mehr frei."),
     "convert": (500, "Die Datei konnte nicht zusammengefügt oder umgewandelt werden."),
-    "unknown": (502, "yt-dlp konnte dieses Video nicht laden. Oft hilft ein Update: winget upgrade yt-dlp.yt-dlp"),
+    "unknown": (502, "yt-dlp konnte dieses Video nicht laden. Oft hilft ein Update: noch einmal „einrichten“ doppelklicken."),
     # Jobs
     "job_not_found": (404, "Dieser Download ist nicht bekannt."),
     "not_ready": (409, "Dieser Download ist noch nicht fertig."),

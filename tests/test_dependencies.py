@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = """
-import sys, uvicorn, app.main
+import sys, uvicorn, app.main, yt_dlp, yt_dlp_ejs
 from uvicorn.protocols.http import auto
 for name, module in sorted(sys.modules.items()):
     path = getattr(module, "__file__", None) or ""
@@ -13,7 +13,7 @@ for name, module in sorted(sys.modules.items()):
 """
 
 
-def test_server_loads_no_compiled_third_party_code():
+def test_app_and_ytdlp_load_no_compiled_third_party_code():
     # Die App-Steuerung von Windows blockiert unsignierte DLLs, daran scheiterte pydantic_core.
     result = subprocess.run([sys.executable, "-c", SCRIPT], cwd=ROOT, capture_output=True, text=True, check=True)
     assert result.stdout.split() == []

@@ -23,7 +23,7 @@ def popen(args: list[str], tools: Tools, cwd: Path | None = None) -> subprocess.
 
 
 def kill_tree(process: subprocess.Popen) -> None:
-    """Beendet auch Kindprozesse: yt-dlp.exe startet sich selbst neu und ruft ffmpeg auf."""
+    """Beendet auch Kindprozesse: yt-dlp ruft ffmpeg und Deno auf."""
     if process.poll() is None:
         taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"
         subprocess.run([str(taskkill), "/PID", str(process.pid), "/T", "/F"],

@@ -37,11 +37,14 @@ Der direkte Aufruf von `python.exe` macht `Activate.ps1` und eine geänderte Exe
 yt-dlp aktualisieren (hilft oft, wenn eine Seite plötzlich nicht mehr geht):
 
 ```powershell
-winget upgrade yt-dlp.yt-dlp
+.\.venv\Scripts\python.exe -m pip install --upgrade yt-dlp yt-dlp-ejs
 ```
+
+ffmpeg und Deno kommen über winget (`yt-dlp.FFmpeg`, `DenoLand.Deno`), yt-dlp über `requirements.txt`.
 
 ## Regeln
 
+- yt-dlp als Python-Paket starten, nicht als `yt-dlp.exe`: deren unsignierte DLLs blockiert Windows 11.
 - Keine Python-Pakete mit vorkompilierten Teilen (`.pyd`, z. B. FastAPI/pydantic): die App-Steuerung von
   Windows 11 blockiert sie auf manchen PCs. `tests/test_dependencies.py` prüft das.
 - yt-dlp und ffmpeg nur als Argumentliste starten, nie mit `shell=True`. Die URL steht immer hinter `--`.

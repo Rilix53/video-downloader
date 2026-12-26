@@ -29,13 +29,12 @@ if not defined PY (
 :python_ok
 echo       OK
 
-echo [2/4] yt-dlp und ffmpeg suchen ...
+echo [2/4] ffmpeg und Deno suchen ...
 set "MISSING="
 for /f "delims=" %%P in ('call "%PY%" -m app.tools') do set "MISSING=1"
-if not defined MISSING goto :update_ytdlp
+if not defined MISSING goto :tools_ok
 call :need_winget || goto :failed
-rem yt-dlp bringt ffmpeg und Deno als Abhaengigkeit mit, daher vor jedem Paket neu nachsehen.
-for %%P in (yt-dlp.yt-dlp yt-dlp.FFmpeg DenoLand.Deno) do call :install_if_missing %%P
+for %%P in (yt-dlp.FFmpeg DenoLand.Deno) do call :install_if_missing %%P
 set "MISSING="
 for /f "delims=" %%P in ('call "%PY%" -m app.tools') do (
     echo       Konnte nicht installiert werden: %%P
@@ -43,26 +42,24 @@ for /f "delims=" %%P in ('call "%PY%" -m app.tools') do (
 )
 if defined MISSING goto :failed
 goto :tools_ok
-:update_ytdlp
-rem Veraltetes yt-dlp ist der haeufigste Grund, warum Downloads ploetzlich scheitern.
-where winget >nul 2>nul && call winget upgrade --id yt-dlp.yt-dlp -e --source winget --silent --accept-package-agreements --accept-source-agreements >nul 2>nul
 :tools_ok
 echo       OK
 
 echo [3/4] Arbeitsumgebung anlegen ...
-".venv\Scripts\python.exe" -c "import pip" >nul 2>nul
+".venv\Scripts\python.exe" -c "import pip, sys; sys.exit(sys.version_info < (3, 11))" >nul 2>nul
 if not errorlevel 1 goto :venv_ok
 "%PY%" -m venv --clear .venv
 if errorlevel 1 goto :failed
 :venv_ok
 echo       OK
 
-echo [4/4] Programmteile herunterladen ...
-".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -r requirements.txt
+echo [4/4] yt-dlp und Programmteile herunterladen ...
+rem --upgrade: Veraltetes yt-dlp ist der haeufigste Grund, warum Downloads ploetzlich scheitern.
+".venv\Scripts\python.exe" -m pip install --upgrade --quiet --disable-pip-version-check -r requirements.txt
 if errorlevel 1 goto :failed
 ".venv\Scripts\python.exe" -c "import uvicorn, starlette.applications"
 if errorlevel 1 goto :blocked
-rem Vorhanden heisst nicht startbar: Windows kann yt-dlp oder ffmpeg blockieren.
+rem Vorhanden heisst nicht startbar: Windows kann ffmpeg blockieren.
 ".venv\Scripts\python.exe" -m app.tools --check
 if errorlevel 1 goto :blocked
 echo       OK
@@ -77,11 +74,11 @@ exit /b 0
 :find_python
 rem Prueft jeden Kandidaten durch Ausfuehren: "python" kann auch nur der Platzhalter vom Microsoft Store sein.
 set "PY="
-for %%V in (3.12 3.13 3.14 3.11 3.10) do if not defined PY (
+for %%V in (3.12 3.13 3.14 3.11) do if not defined PY (
     for /f "delims=" %%E in ('py -%%V -c "import sys; print(sys.executable)" 2^>nul') do call :try_python "%%E"
 )
 for /f "delims=" %%E in ('where python 2^>nul') do if not defined PY call :try_python "%%E"
-for %%D in (312 313 314 311 310) do (
+for %%D in (312 313 314 311) do (
     if not defined PY call :try_python "%LOCALAPPDATA%\Programs\Python\Python%%D\python.exe"
     if not defined PY call :try_python "%ProgramFiles%\Python%%D\python.exe"
 )
@@ -89,7 +86,7 @@ exit /b 0
 
 :try_python
 if not exist "%~1" exit /b 0
-"%~1" -c "import sys, venv, ensurepip; sys.exit(sys.version_info < (3, 10))" >nul 2>nul
+"%~1" -c "import sys, venv, ensurepip; sys.exit(sys.version_info < (3, 11))" >nul 2>nul
 if not errorlevel 1 set "PY=%~1"
 exit /b 0
 

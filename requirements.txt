@@ -1,2 +1,5 @@
 starlette>=1,<2
 uvicorn>=0.32,<1
+# Ohne Versionsgrenze: einrichten.bat hält yt-dlp aktuell. yt-dlp-ejs braucht es für YouTube.
+yt-dlp
+yt-dlp-ejs

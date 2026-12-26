@@ -21,7 +21,8 @@ Download-Verlauf über einen Neustart hinaus. Dateien in `downloads/` löscht di
 ## Nachtrag
 
 Das Backend nutzte zuerst FastAPI. Dessen Abhängigkeit pydantic_core wurde auf einem Laptop von der
-Windows-App-Steuerung blockiert, deshalb läuft es jetzt direkt auf Starlette.
+Windows-App-Steuerung blockiert, deshalb läuft es jetzt direkt auf Starlette. Aus demselben Grund
+läuft yt-dlp als Python-Paket in der `.venv` statt als `yt-dlp.exe` von WinGet.
 
 ## Ansätze
 
