@@ -53,11 +53,14 @@ ffmpeg und Deno kommen über winget (`yt-dlp.FFmpeg`, `DenoLand.Deno`), yt-dlp �
 - Playlists startet der Client als einzelne Downloads. Aufnahmen (`live`) haben eigene Plätze (`MAX_RECORDINGS`).
 - Aufnahmen nie ungefragt löschen: `aufnahme.json` im Arbeitsordner kennzeichnet sie, `rescue()` rettet sie beim Start.
 - Programme nur über `process.popen` starten: Das Job-Objekt beendet sie, wenn die App endet.
+- URLs nur technisch prüfen (`validation.py`: http/https, Hostname, gültige Zeichen), keine Sperrlisten für Seiten.
+- Fehler landen mit Rückgabewert, HTTP-Status und Programmausgabe in `logs/app.log` (`log.py`), nie Cookies oder
+  Zugangsdaten aus Adressen.
 - Dateien nur über die Job-ID ausliefern und prüfen, dass der aufgelöste Pfad in `downloads/` liegt.
 - Texte von yt-dlp (Titel, Fehler) im Frontend nur mit `textContent` einsetzen, nie mit `innerHTML`.
 - Anmeldungen (`login.py`, `browser.py`): Der Nutzer meldet sich selbst im Edge- oder Chrome-Fenster an, die App nimmt
   nie Passwörter entgegen. Cookies nur für die gewählte Webseite speichern, nur in `logins/` (nie einchecken), nie an
-  das Frontend oder ins Log geben. yt-dlp bekommt immer eine Kopie. Gesperrte Seiten stehen in `BLOCKED_SITES`.
+  das Frontend oder ins Log geben. yt-dlp bekommt immer eine Kopie.
 - Server nur an `127.0.0.1` binden, mit einem einzigen Worker (Jobs liegen im Arbeitsspeicher).
 - `.bat`-Dateien nur in ASCII und mit CRLF speichern; `winget` darin mit `call` aufrufen.
 - UI-Texte und Fehlermeldungen auf Deutsch.

@@ -143,6 +143,9 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 @keyframes pulse { from { opacity: 1; } to { opacity: .4; } }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#log-link { margin-top: 3rem; }
+#log-link a { color: inherit; }
+#log-link a:hover { color: var(--text); }
 
 @media (max-width: 34rem) {
   .url-row { flex-direction: column; }

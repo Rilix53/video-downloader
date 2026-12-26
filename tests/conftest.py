@@ -34,6 +34,6 @@ def downloads(tmp_path):
 
 @pytest.fixture
 def client(downloads, fake_tools):
-    app = create_app(downloads, find_tools=lambda: fake_tools, resolve=lambda host: ["93.184.216.34"])
+    app = create_app(downloads, find_tools=lambda: fake_tools, log_file=downloads.parent / "app.log")
     with TestClient(app, base_url="http://127.0.0.1:8000") as c:
         yield c

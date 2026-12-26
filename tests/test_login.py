@@ -54,7 +54,7 @@ def manager(tmp_path, browser):
 
 @pytest.fixture
 def client(downloads, fake_tools, manager):
-    app = create_app(downloads, lambda: fake_tools, lambda host: ["93.184.216.34"], manager)
+    app = create_app(downloads, lambda: fake_tools, manager, downloads.parent / "app.log")
     with TestClient(app, base_url="http://127.0.0.1:8000") as c:
         yield c
 
@@ -147,13 +147,6 @@ def test_only_one_window_at_a_time(manager, browser):
         manager.start("https://example.org")
 
 
-@pytest.mark.parametrize("url", ["https://www.fomf.de/user/login", "https://fomf.ch"])
-def test_streaming_only_sites_are_refused(manager, browser, tmp_path, url):
-    with pytest.raises(AppError, match="login_not_allowed"):
-        manager.start(url)
-    assert not browser.opened.is_set() and manager.copy_for(url, tmp_path) is None
-
-
 def test_login_is_only_used_for_its_site(manager, browser, tmp_path):
     log_in(manager, browser)
     copy = manager.copy_for("https://video.example.com/1", tmp_path)
@@ -188,8 +181,8 @@ def test_api_flow(client, manager, browser):
 
 
 @pytest.mark.parametrize("body,expected", [
-    ({"url": "http://localhost/"}, "private_host"), ({"url": "file:///C:/x"}, "invalid_url"),
-    ({"url": "https://fomf.de"}, "login_not_allowed"), ({"url": "https://example.com", "args": 1}, "bad_request"),
+    ({"url": "file:///C:/x"}, "invalid_url"),
+    ({"url": "https://example.com", "args": 1}, "bad_request"),
 ])
 def test_api_refuses_bad_logins(client, browser, body, expected):
     r = client.post("/api/logins", json=body)

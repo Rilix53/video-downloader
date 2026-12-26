@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import process, ytdlp
 from .errors import AppError
+from .log import hide_credentials, log_failure
 from .tools import Tools
 
 log = logging.getLogger(__name__)
@@ -254,8 +255,10 @@ class JobManager:
                 if job.status != "cancelled":
                     job.path = self._store(result, folder, job.number)
                     job.percent, job.speed, job.eta, job.status = 100, None, None, "done"
+                    log.info("Download fertig: %s aus %s", job.path.name, hide_credentials(job.url) or "Rettung")
         except AppError as error:
-            self._set(job, status="error", error=error)
+            if self._set(job, status="error", error=error):
+                log_failure("Download", job.url, error)
         except Exception:
             log.exception("Download %s fehlgeschlagen", job.id)
             self._set(job, status="error", error=AppError("internal"))
@@ -323,11 +326,14 @@ class JobManager:
                     result = json.loads(line[len(ytdlp.DONE):])
             reader.join()
         if job.status != "cancelled" and (running.returncode != 0 or not result.get("filepath")):
+            error = ytdlp.classify_error("".join(errors), running.returncode)
             if meta and recorded_file(folder):  # beendet oder abgerissen
+                if not job.stopping:
+                    log_failure("Aufnahme bis zum Ende", job.url, error)
                 return self._convert(job, folder, meta)
             if job.stopping:
                 raise AppError("recording_empty")
-            raise ytdlp.classify_error("".join(errors))
+            raise error
         return result
 
     def _store(self, result: dict, folder: Path, position: int | None) -> Path:

@@ -52,6 +52,8 @@ Auf Wunsch bekommen die Dateien die Nummer aus der Playlist vorangestellt. Angez
 
 ## Wenn etwas nicht klappt
 
+- **Grund nachsehen:** unten auf der Seite **Fehlerprotokoll öffnen** klicken. Dort stehen HTTP-Status und die genaue
+  Meldung von yt-dlp. Es enthält auch die Adressen deiner Videos. Die Datei liegt in `logs\app.log`.
 - **Downloads gehen plötzlich nicht mehr:** noch einmal **einrichten** doppelklicken. Das aktualisiert yt-dlp.
 - **Ordner verschoben und nichts startet:** ebenfalls **einrichten** doppelklicken.
 

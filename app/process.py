@@ -83,6 +83,8 @@ def run(args: list[str], tools: Tools, timeout: float) -> tuple[int, str, str]:
         stdout, stderr = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         kill_tree(process)
-        process.communicate()
-        raise AppError("timeout") from None
+        _, stderr = process.communicate()
+        error = AppError("timeout")
+        error.output = f"Nach {timeout:g} Sekunden abgebrochen.\n{stderr}"
+        raise error from None
     return process.returncode, stdout, stderr

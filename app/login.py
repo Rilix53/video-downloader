@@ -15,14 +15,13 @@ from urllib.parse import urlsplit
 
 from .browser import Browser
 from .errors import AppError
+from .log import log_failure
 
 log = logging.getLogger(__name__)
 
 HOST = re.compile(r"(?=.{1,200}$)[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+")
 PROFILE_PREFIX = ".profil-"
 POLL = 0.7
-# FOMF bietet seine Kurse laut eigener FAQ nur zum Online-Ansehen an.
-BLOCKED_SITES = ("fomf.de", "fomf.at", "fomf.ch")
 
 
 def _within(host: str, site: str) -> bool:
@@ -87,8 +86,6 @@ class LoginManager:
 
     def start(self, url: str) -> None:
         site = site_of(url)
-        if any(_within(site, blocked) for blocked in BLOCKED_SITES):
-            raise AppError("login_not_allowed")
         with self._lock:
             if self._site:
                 raise AppError("login_open")
@@ -111,8 +108,6 @@ class LoginManager:
         try:
             host = site_of(url)
         except AppError:  # z. B. IPv6-Adresse: dafür gibt es keine Anmeldung
-            return None
-        if any(_within(host, blocked) for blocked in BLOCKED_SITES):
             return None
         matching = [path for path in self._folder.glob("*.txt") if _within(host, path.stem)]
         if not matching:
@@ -143,6 +138,7 @@ class LoginManager:
             (self._folder / f"{site}.txt").write_text(to_netscape(cookies), encoding="utf-8", newline="\n")
         except AppError as failure:
             error = failure
+            log_failure("Anmeldung", url, failure)
         except Exception:
             log.exception("Anmeldung bei %s fehlgeschlagen", site)
             error = AppError("internal")

@@ -82,9 +82,8 @@ Fehler kommen immer als `{"error": {"code", "message"}}` mit deutscher Meldung.
   wird eine Nummer angehängt, nichts wird überschrieben.
 
 **Sicherheit**
-- URL: nur `http`/`https`, höchstens 2048 Zeichen, mit Hostname, ohne Zugangsdaten, Steuer- oder
-  Leerzeichen. `localhost` und Hosts, die auf private IP-Adressen auflösen, werden abgelehnt.
-  Restrisiko: Weiterleitungen innerhalb von yt-dlp prüft die App nicht.
+- URL: nur technische Prüfung (`http`/`https`, Hostname, gültiger Port, keine Steuer- oder Leerzeichen).
+  Es gibt keine Sperrliste, auch Adressen im Heimnetz sind erlaubt.
 - Pfade: Die Auslieferung nimmt nur eine Job-ID (UUID) an und prüft den aufgelösten Pfad gegen
   `downloads/`.
 - Host-Header nur `127.0.0.1`/`localhost`, fremde `Origin` abgelehnt. So kann keine andere Webseite im

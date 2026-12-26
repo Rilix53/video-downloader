@@ -26,6 +26,13 @@ if mode == "private":
     print("ERROR: [x] 1: Private video", file=sys.stderr)
     sys.exit(1)
 
+if mode == "http403":
+    print("WARNING: [x] zweiter Versuch", file=sys.stderr)
+    print("ERROR: [x] 1: Unable to download webpage: HTTP Error 403: Forbidden", file=sys.stderr)
+    sys.exit(1)
+if mode == "laeuft-live" and "--break-match-filters" in args:
+    sys.exit(101)
+
 if "--dump-single-json" in args:
     if mode == "garbage":
         out("kein json")

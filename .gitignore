@@ -13,6 +13,9 @@ downloads/*
 *.tmp
 *.log
 
+# Protokoll der App
+logs/
+
 # Gespeicherte Anmeldungen: niemals hochladen
 logins/
 

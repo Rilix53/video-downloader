@@ -18,7 +18,7 @@ MAX_ENTRIES = 500  # je Playlist
 
 def _base_args(tools: Tools, cookies: Path | None) -> list[str]:
     return [
-        *tools.ytdlp, "--ignore-config", "--no-playlist", "--no-warnings",
+        *tools.ytdlp, "--ignore-config", "--no-playlist",
         "--encoding", "utf-8", "--color", "never",
         "--ffmpeg-location", str(tools.ffmpeg_dir),
         *(["--cookies", str(cookies)] if cookies else []),
@@ -55,7 +55,8 @@ def download_args(tools: Tools, url: str, kind: str, height: int | None, cookies
         if live == "upcoming":
             selection += ["--wait-for-video", "30"]
     else:
-        selection += ["--match-filters", "!is_live"]
+        # Ein Livestream endet nie von selbst: mit Rückgabewert 101 abbrechen statt endlos laden.
+        selection += ["--break-match-filters", "!is_live"]
     return [
         *_base_args(tools, cookies),
         *(["--yes-playlist", "--playlist-items", str(int(item))] if item else ["--playlist-items", "1"]),
@@ -163,10 +164,10 @@ def parse_info(data: dict) -> dict:
 # Reihenfolge zählt: Spezielles vor Allgemeinem.
 _ERROR_PATTERNS = [
     (r"WinError (4551|1260|225)\b|Anwendungssteuerung|Application Control", "blocked"),
-    (r"DRM", "drm"),
+    (r"\bDRM\b", "drm"),
     (r"HTTP Error 429|Too Many Requests|not a bot|rate.?limit", "rate_limited"),
     (r"Private video|video is private", "private"),
-    (r"confirm your age|age.?restricted|log ?in|sign in|--cookies|authentication|members.only|HTTP Error 401", "login_required"),
+    (r"confirm your age|age.?restricted|\blog ?in\b|\bsign in\b|--cookies|authentication|members.only|HTTP Error 401", "login_required"),
     (r"geo.?restrict|your (country|location|region)", "geo_blocked"),
     (r"live event will begin|Premieres in", "upcoming"),
     (r"is offline|not currently live", "livestream"),
@@ -174,18 +175,23 @@ _ERROR_PATTERNS = [
     (r"Requested format is not available", "format_unavailable"),
     (r"No space left|Errno 28\b|not enough space", "disk_full"),
     (r"timed out|timeout", "timeout"),
-    (r"getaddrinfo|urlopen error|Connection|Failed to resolve|SSL|network", "network"),
+    (r"getaddrinfo|Failed to resolve", "host_not_found"),
+    (r"urlopen error|Connection|SSL|network", "network"),
     (r"unavailable|not available|HTTP Error 4(04|10)|has been removed|does not exist", "unavailable"),
     (r"Postprocessing|Conversion failed|ffmpeg|ffprobe", "convert"),
 ]
 
 
-def classify_error(stderr: str) -> AppError:
+def classify_error(stderr: str, exit_code: int | None = None) -> AppError:
+    """Sucht zur Fehlermeldung von yt-dlp den passenden Text. Die Originalzeile bleibt als Detail erhalten."""
     lines = [line[6:].strip() for line in stderr.splitlines() if line.startswith("ERROR:")]
-    if not lines:
-        rest = stderr.strip().splitlines()
-        return AppError("unknown", rest[-1][:300] if rest else None)
-    for pattern, code in _ERROR_PATTERNS:
-        if re.search(pattern, lines[-1], re.IGNORECASE):
-            return AppError(code, lines[-1][:300] if code == "blocked" else None)
-    return AppError("unknown", lines[-1][:300])
+    rest = stderr.strip().splitlines()
+    code = "unknown"
+    if exit_code == 101:  # --break-match-filters hat angehalten
+        code = "is_live"
+    elif lines:
+        code = next((code for pattern, code in _ERROR_PATTERNS if re.search(pattern, lines[-1], re.IGNORECASE)), code)
+    original = lines[-1] if lines else rest[-1] if rest else None
+    error = AppError(code, original[:300] if original else None)
+    error.exit_code, error.output = exit_code, stderr
+    return error

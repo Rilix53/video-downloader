@@ -3,7 +3,6 @@
 MESSAGES = {
     # Eingabe
     "invalid_url": (422, "Das ist keine gültige Adresse. Sie muss mit http:// oder https:// beginnen."),
-    "private_host": (422, "Adressen auf diesem PC oder im privaten Netz sind nicht erlaubt."),
     "host_not_found": (422, "Diese Webseite wurde nicht gefunden. Prüfe die Adresse und deine Internetverbindung."),
     "bad_request": (422, "Die Anfrage ist unvollständig oder ungültig."),
     "forbidden": (403, "Diese Anfrage ist nicht erlaubt."),
@@ -18,6 +17,7 @@ MESSAGES = {
     "geo_blocked": (422, "Dieses Video ist in deiner Region gesperrt."),
     "unavailable": (422, "Dieses Video ist nicht verfügbar. Vielleicht wurde es gelöscht."),
     "livestream": (422, "Dieser Livestream läuft gerade nicht."),
+    "is_live": (422, "Dieses Video läuft gerade live. Prüfe seine Adresse einzeln, um es aufzunehmen."),
     "upcoming": (422, "Dieser Livestream hat noch nicht begonnen."),
     "playlist": (422, "In dieser Playlist wurden keine ladbaren Videos gefunden."),
     "drm": (422, "Dieses Video ist kopiergeschützt (DRM) und kann nicht geladen werden."),
@@ -32,7 +32,6 @@ MESSAGES = {
     # Anmeldung
     "login_open": (409, "Es ist schon ein Anmeldefenster offen. Schließe es zuerst."),
     "login_empty": (422, "Es wurde keine Anmeldung gefunden. Melde dich im Fenster an, bevor du es schließt."),
-    "login_not_allowed": (422, "Diese Seite bietet ihre Videos nur zum Online-Ansehen an, deshalb ist die Anmeldung hier gesperrt."),
     "browser_missing": (503, "Für die Anmeldung wird Microsoft Edge oder Google Chrome gebraucht."),
     "browser_failed": (503, "Das Anmeldefenster konnte nicht geöffnet werden. Versuche es noch einmal."),
     # Jobs
@@ -52,6 +51,9 @@ class AppError(Exception):
         self.code = code
         self.status, self.message = MESSAGES[code]
         self.detail = detail
+        # Nur fürs Protokoll: Rückgabewert und vollständige Ausgabe des Programms.
+        self.exit_code: int | None = None
+        self.output = ""
 
     def as_dict(self) -> dict:
         data = {"code": self.code, "message": self.message}

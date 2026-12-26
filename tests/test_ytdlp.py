@@ -160,7 +160,7 @@ def test_item_selects_position_on_page():
     ("ERROR: [generic] Unable to download webpage: HTTP Error 404: Not Found", "unavailable"),
     ("ERROR: [x] 1: This video is DRM protected", "drm"),
     ("ERROR: Unable to download webpage: HTTP Error 429: Too Many Requests", "rate_limited"),
-    ("ERROR: Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>", "network"),
+    ("ERROR: Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>", "host_not_found"),
     ("ERROR: Unable to download webpage: The read operation timed out", "timeout"),
     ("ERROR: unable to write data: [Errno 28] No space left on device", "disk_full"),
     ("ERROR: Postprocessing: Conversion failed!", "convert"),
@@ -169,6 +169,10 @@ def test_item_selects_position_on_page():
     ("ERROR: [youtube] x: This live event will begin in 42 hours.", "upcoming"),
     ("ERROR: [youtube] x: Premieres in 5 hours", "upcoming"),
     ("ERROR: [twitch:stream] x: The channel is offline; it is offline", "livestream"),
+    ("ERROR: [youtube] aDrMx1: Video unavailable", "unavailable"),
+    ("ERROR: [x] bloginhalt: HTTP Error 404: Not Found", "unavailable"),
+    ("ERROR: [generic] Unable to download webpage: [Errno 11001] getaddrinfo failed", "host_not_found"),
+    ("ERROR: [generic] x: Failed to resolve 'gibtsnicht.example'", "host_not_found"),
     ("ERROR: etwas völlig Neues", "unknown"),
     ("", "unknown"),
 ])
@@ -183,3 +187,7 @@ def test_unknown_error_carries_shortened_original_line():
 
 def test_output_without_error_prefix_is_kept_as_detail():
     assert ytdlp.classify_error("[PYI-1:ERROR] Failed to load Python DLL\n").detail == "[PYI-1:ERROR] Failed to load Python DLL"
+
+
+def test_known_errors_keep_the_original_line():
+    assert ytdlp.classify_error("ERROR: [x] 1: Private video").detail == "[x] 1: Private video"

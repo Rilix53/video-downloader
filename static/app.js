@@ -25,7 +25,7 @@ async function api(path, options = {}) {
 
 function showError(error) {
   $("error").hidden = !error;
-  $("url").setAttribute("aria-invalid", String(["invalid_url", "private_host", "host_not_found"].includes(error?.code)));
+  $("url").setAttribute("aria-invalid", String(["invalid_url", "host_not_found"].includes(error?.code)));
   if (!error) return;
   $("error-message").textContent = error.message;
   $("error-details").hidden = !error.detail;

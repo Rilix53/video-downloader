@@ -13,16 +13,17 @@ from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from . import process, ytdlp
 from .errors import AppError
 from .jobs import JobManager
+from .log import log_failure, logging_to
 from .login import LoginManager
 from .tools import Tools, find_tools as default_find_tools
-from .validation import resolve_host, validate_url
+from .validation import validate_url
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
@@ -67,19 +68,20 @@ def is_local(request: Request) -> bool:
 def create_app(
     downloads: Path = ROOT / "downloads",
     find_tools: Callable[[], Tools] = default_find_tools,
-    resolve: Callable[[str], list[str]] = resolve_host,
     logins: LoginManager | None = None,
+    log_file: Path = ROOT / "logs" / "app.log",
 ) -> Starlette:
     logins = logins or LoginManager(ROOT / "logins")
     jobs = JobManager(downloads, find_tools, logins.copy_for)
 
     @asynccontextmanager
     async def lifespan(_: Starlette):
-        logins.clean_up()
-        jobs.rescue()
-        yield
-        logins.shutdown()
-        jobs.shutdown()
+        with logging_to(log_file):
+            logins.clean_up()
+            jobs.rescue()
+            yield
+            logins.shutdown()
+            jobs.shutdown()
 
     async def guard(request: Request, call_next):
         response = await call_next(request) if is_local(request) else error_response(AppError("forbidden"))
@@ -101,7 +103,14 @@ def create_app(
         return FileResponse(STATIC / "index.html")
 
     def load_info(raw_url: str, playlist: bool) -> dict:
-        url = validate_url(raw_url, resolve)
+        try:
+            return fetch_info(raw_url, playlist)
+        except AppError as error:
+            log_failure("Prüfen", raw_url, error)
+            raise
+
+    def fetch_info(raw_url: str, playlist: bool) -> dict:
+        url = validate_url(raw_url)
         tools = find_tools()
         for upcoming in (False, True):
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -109,7 +118,7 @@ def create_app(
                 exit_code, stdout, stderr = process.run(args, tools, INFO_TIMEOUT)
             if exit_code == 0:
                 break
-            error = ytdlp.classify_error(stderr)
+            error = ytdlp.classify_error(stderr, exit_code)
             if upcoming or error.code != "upcoming":
                 raise error
         try:
@@ -123,8 +132,12 @@ def create_app(
         return JSONResponse(await run_in_threadpool(load_info, body["url"], body.get("playlist") is True))
 
     def start_job(raw_url: str, kind: str, height: int | None, details: dict) -> dict:
-        url = validate_url(raw_url, resolve)
-        find_tools()  # fehlende Programme sofort melden
+        try:
+            url = validate_url(raw_url)
+            find_tools()  # fehlende Programme sofort melden
+        except AppError as error:
+            log_failure("Download", raw_url, error)
+            raise
         return jobs.start(url, kind, height, **details).as_dict()
 
     async def start_download(request: Request):
@@ -155,13 +168,16 @@ def create_app(
         media_type = MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")
         return FileResponse(path, filename=path.name, media_type=media_type)
 
+    def show_log(_: Request):
+        text = log_file.read_text("utf-8", errors="replace") if log_file.exists() else ""
+        return PlainTextResponse(text or "Noch keine Einträge.")
+
     def login_state(_: Request):
         return JSONResponse(logins.state())
 
     async def start_login(request: Request):
         body = await read_body(request, {"url"})
-        url = await run_in_threadpool(validate_url, body["url"], resolve)
-        logins.start(url)
+        logins.start(validate_url(body["url"]))
         return JSONResponse(logins.state(), status_code=202)
 
     def finish_login(_: Request):
@@ -182,6 +198,7 @@ def create_app(
             Route("/api/downloads/{job_id:uuid}", download_status, methods=["GET"]),
             Route("/api/downloads/{job_id:uuid}", cancel_download, methods=["DELETE"]),
             Route("/api/downloads/{job_id:uuid}/file", download_file, methods=["GET"]),
+            Route("/api/log", show_log, methods=["GET"]),
             Route("/api/logins", login_state, methods=["GET"]),
             Route("/api/logins", start_login, methods=["POST"]),
             Route("/api/logins/finish", finish_login, methods=["POST"]),

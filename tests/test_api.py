@@ -75,7 +75,7 @@ def test_bad_download_requests(client, body):
 
 
 def test_download_validates_url_again(client):
-    assert code(client.post("/api/downloads", json={"url": "http://localhost/", "kind": "mp4"})) == "private_host"
+    assert code(client.post("/api/downloads", json={"url": "file:///C:/x", "kind": "mp4"})) == "invalid_url"
 
 
 @pytest.mark.parametrize("path", [
