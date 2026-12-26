@@ -1,0 +1,3 @@
+* text=auto
+# Windows verarbeitet Batch-Dateien nur mit CRLF zuverlässig, auch im ZIP von GitHub.
+*.bat text eol=crlf

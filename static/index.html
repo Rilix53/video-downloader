@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Video-Downloader</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Video-Downloader</h1>
+
+    <form id="url-form" novalidate>
+      <label for="url">Adresse des Videos</label>
+      <div class="url-row">
+        <input id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048"
+               placeholder="https://…" aria-describedby="error" autofocus>
+        <button id="check" class="primary" type="submit">Prüfen</button>
+      </div>
+    </form>
+
+    <div id="error" class="error" role="alert" hidden>
+      <p id="error-message"></p>
+      <details id="error-details" hidden>
+        <summary>Originalmeldung von yt-dlp</summary>
+        <code id="error-detail"></code>
+      </details>
+    </div>
+
+    <div id="loading" class="video" hidden>
+      <div class="thumb"></div>
+      <p>Infos zum Video werden geladen…</p>
+    </div>
+
+    <section id="preview" aria-labelledby="title" hidden>
+      <div class="video">
+        <div class="thumb"><img id="thumbnail" hidden alt="" referrerpolicy="no-referrer"></div>
+        <div class="about">
+          <h2 id="title"></h2>
+          <p class="meta"><span id="channel"></span><span id="duration"></span></p>
+        </div>
+      </div>
+      <form id="download-form" class="options">
+        <fieldset>
+          <legend>Format</legend>
+          <div class="segments">
+            <label><input type="radio" name="kind" value="mp4"><span>MP4 Video</span></label>
+            <label><input type="radio" name="kind" value="mp3"><span>MP3 nur Ton</span></label>
+          </div>
+        </fieldset>
+        <div id="quality-field">
+          <label for="quality">Qualität</label>
+          <select id="quality"></select>
+        </div>
+        <button id="start" class="primary" type="submit">Download starten</button>
+      </form>
+    </section>
+
+    <section id="downloads" aria-labelledby="downloads-title" hidden>
+      <h2 id="downloads-title">Downloads</h2>
+      <ul id="job-list"></ul>
+    </section>
+
+    <p id="announcer" class="visually-hidden" role="status"></p>
+    <noscript><p class="error">Diese App braucht JavaScript.</p></noscript>
+  </main>
+
+  <template id="job-template">
+    <li>
+      <p class="job-title"></p>
+      <div class="job-actions">
+        <button class="cancel" type="button">Abbrechen</button>
+        <a class="button primary save" download hidden>Datei speichern</a>
+      </div>
+      <progress max="100" aria-label="Fortschritt"></progress>
+      <p class="job-status"></p>
+    </li>
+  </template>
+</body>
+</html>

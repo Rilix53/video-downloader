@@ -1,0 +1,24 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Heruntergeladene Videos und Zwischendateien (.tmp)
+downloads/*
+!downloads/.gitkeep
+*.part
+*.ytdl
+*.tmp
+*.log
+
+# Persönliche Einstellungen
+.env
+.claude/settings.local.json
+.vscode/
+.idea/
+
+# Windows
+Thumbs.db
+desktop.ini
