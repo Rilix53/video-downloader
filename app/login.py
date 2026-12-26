@@ -100,7 +100,7 @@ def remove_profile(profile: Path) -> None:
 
 class LoginManager:
     def __init__(self, folder: Path, open_browser: Callable[[Path, str], Browser] = Browser):
-        self._folder = folder
+        self.folder = folder
         self._open_browser = open_browser
         self._lock = threading.Lock()
         self._site: str | None = None  # Webseite, deren Fenster gerade offen ist
@@ -111,7 +111,7 @@ class LoginManager:
     def state(self) -> dict:
         with self._lock:
             return {
-                "sites": sorted(path.stem for path in self._folder.glob("*.txt")),
+                "sites": sorted(path.stem for path in self.folder.glob("*.txt")),
                 "open": self._site,
                 "error": self._error.as_dict() if self._error else None,
             }
@@ -133,7 +133,7 @@ class LoginManager:
     def remove(self, site: str) -> None:
         if not HOST.fullmatch(site):
             raise AppError("not_found")
-        (self._folder / f"{site}.txt").unlink(missing_ok=True)
+        (self.folder / f"{site}.txt").unlink(missing_ok=True)
 
     def copy_for(self, url: str, folder: Path) -> Path | None:
         """Kopiert die passende Anmeldung nach `folder`, weil yt-dlp seine Cookie-Datei überschreibt."""
@@ -141,7 +141,7 @@ class LoginManager:
             host = site_of(url)
         except AppError:  # z. B. IPv6-Adresse: dafür gibt es keine Anmeldung
             return None
-        matching = [path for path in self._folder.glob("*.txt") if _within(host, path.stem)]
+        matching = [path for path in self.folder.glob("*.txt") if _within(host, path.stem)]
         if not matching:
             return None
         try:
@@ -151,7 +151,7 @@ class LoginManager:
 
     def clean_up(self) -> None:
         """Löscht Browser-Profile, die nach einem Absturz liegen geblieben sind."""
-        for profile in self._folder.glob(PROFILE_PREFIX + "*"):
+        for profile in self.folder.glob(PROFILE_PREFIX + "*"):
             remove_profile(profile)
 
     def shutdown(self) -> None:
@@ -162,12 +162,12 @@ class LoginManager:
     def _run(self, url: str, site: str) -> None:
         error, profile = None, None
         try:
-            self._folder.mkdir(parents=True, exist_ok=True)
-            profile = Path(tempfile.mkdtemp(prefix=PROFILE_PREFIX, dir=self._folder))
+            self.folder.mkdir(parents=True, exist_ok=True)
+            profile = Path(tempfile.mkdtemp(prefix=PROFILE_PREFIX, dir=self.folder))
             cookies = cookies_for_site(self._watch(self._open_browser(profile, url)), site)
             if not cookies:
                 raise AppError("login_empty")
-            (self._folder / f"{site}.txt").write_text(to_netscape(cookies), encoding="utf-8", newline="\n")
+            (self.folder / f"{site}.txt").write_text(to_netscape(cookies), encoding="utf-8", newline="\n")
         except AppError as failure:
             error = failure
             log_failure("Anmeldung", url, failure)

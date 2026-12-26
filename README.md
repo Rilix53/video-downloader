@@ -44,6 +44,7 @@ Auf Wunsch bekommen die Dateien die Nummer aus der Playlist vorangestellt. Angez
 
 Kennt yt-dlp eine Seite nicht, öffnet die App sie kurz in Edge oder Chrome und sucht dort höchstens 20 Sekunden nach
 der Videoadresse. Startet das Video nicht von selbst, klicke im Fenster auf Abspielen. Danach schließt es sich.
+Eingebettete Vimeo-Videos werden dabei erkannt und mit Bild und Ton geladen.
 Kopiergeschützte Videos (DRM) gehen auch so nicht.
 
 ## Videos hinter einer Anmeldung

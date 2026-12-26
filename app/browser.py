@@ -177,9 +177,18 @@ class Browser:
                 raise ConnectionError("Kein Browserfenster gefunden")
             time.sleep(0.1)
 
+    def evaluate(self, script: str, session: str | None = None) -> object:
+        """Wert eines Ausdrucks auf der Seite, oder None, wenn sie gerade lädt oder verschwunden ist."""
+        try:
+            return self._call("Runtime.evaluate", {"expression": script}, session or self._page)["result"].get("value")
+        except ConnectionError:
+            raise
+        except OSError:
+            return None
+
     def title(self) -> str | None:
         script = "document.querySelector('meta[property=\"og:title\"]')?.content || document.title"
-        value = self._call("Runtime.evaluate", {"expression": script}, self._page)["result"].get("value")
+        value = self.evaluate(script)
         return value.strip()[:300] or None if isinstance(value, str) else None
 
     def set_cookie(self, cookie: dict) -> None:

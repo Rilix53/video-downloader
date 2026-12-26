@@ -134,6 +134,13 @@ def test_mp4_args_prefer_chosen_height():
     assert args[args.index("-S") + 1].startswith("height:720,")
 
 
+def test_separate_picture_and_sound_are_merged_first():
+    args = ytdlp.download_args(TOOLS, URL, "mp4", 720, headers={"Referer": "https://e.com/kurs"})
+    assert args[args.index("-f") + 1].startswith("bv*+ba/")
+    assert args[args.index("--merge-output-format") + 1] == "mp4" and "--ffmpeg-location" in args
+    assert args[args.index("--add-headers") + 1] == "Referer:https://e.com/kurs"
+
+
 def test_only_recordings_accept_livestreams():
     assert "!is_live" in ytdlp.download_args(TOOLS, URL, "mp4", None)
     assert "!is_live" not in ytdlp.download_args(TOOLS, URL, "mp4", None, live="now")

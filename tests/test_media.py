@@ -5,8 +5,9 @@ from starlette.testclient import TestClient
 
 from app import media
 from app.errors import AppError
+from app.login import LoginManager
 from app.main import create_app
-from app.media import MediaFinder, kind_of
+from app.media import MediaFinder, kind_of, vimeo_embeds
 from conftest import wait_until
 
 PAGE = "https://example.com/seite"
@@ -52,6 +53,11 @@ class ScriptedBrowser:
     def cookies(self):
         return self.jar
 
+    html = ""
+
+    def evaluate(self, script, session=None):
+        return self.html
+
     def set_cookie(self, cookie):
         self.sent.append(("cookie", cookie))
 
@@ -72,7 +78,8 @@ class ScriptedBrowser:
 @pytest.fixture
 def finder(tmp_path, monkeypatch):
     monkeypatch.setattr(media, "TIMEOUT", 0.3)
-    monkeypatch.setattr(media, "SETTLE", {"manifest": 0.03, "file": 0.06})
+    monkeypatch.setattr(media, "SETTLE", {"embed": 0.03, "manifest": 0.03, "file": 0.06})
+    monkeypatch.setattr(media, "PLAY_EVERY", 0.02)
     browser = ScriptedBrowser()
     finder = MediaFinder(tmp_path / "logins", browser)
     finder.browser = browser
@@ -171,9 +178,49 @@ def test_saved_login_is_used(finder, tmp_path):
     assert cookie["httpOnly"] and cookie["secure"]
 
 
+VIMEO = "https://player.vimeo.com/video/76979871?h=8272103f6e"
+
+
+@pytest.mark.parametrize("html,expected", [
+    (f'<iframe src="{VIMEO}&amp;dnt=1"></iframe>', [VIMEO + "&dnt=1"]),
+    ("<div data-src='//player.vimeo.com/video/5'></div>", ["https://player.vimeo.com/video/5"]),
+    ('{"embed":"https:\\/\\/player.vimeo.com\\/video\\/5?h=a\\u0026x=1"}', ["https://player.vimeo.com/video/5?h=a&x=1"]),
+    ('<iframe src="https://player.vimeo.com/video/5#t=3"></iframe>' * 2, ["https://player.vimeo.com/video/5"]),
+    ('<iframe src="https://player.vimeo.com/video/5?background=1"></iframe>', []),  # nur Dekoration
+    ('<a href="https://evil.example/player.vimeo.com/video/5">x</a> https://player.vimeo.com/api/player.js', []),
+    (None, []),
+])
+def test_vimeo_embeds(html, expected):
+    assert vimeo_embeds(html) == expected
+
+
+def frame(url, referer="https://example.com/"):
+    event = request(url, headers={"Referer": referer} if referer else {})
+    event["params"]["type"] = "Document"
+    return event
+
+
+def test_vimeo_frame_wins_and_gets_the_page_as_referer(finder):
+    finder.browser.events = [*seen(STREAM), frame(VIMEO)]
+    found = finder.find(PAGE)
+    assert found.url == VIMEO and found.headers == {"Referer": PAGE, "User-Agent": "Testbrowser"}
+    assert found.title is None  # Vimeo kennt den Titel des Videos besser als die Seite
+
+
+def test_vimeo_inside_another_site_keeps_that_site_as_referer(finder):
+    finder.browser.events = [frame(VIMEO, "https://kurse.example.org/")]
+    assert finder.find(PAGE).headers["Referer"] == "https://kurse.example.org/"
+
+
+def test_vimeo_that_was_not_loaded_yet_is_found_in_the_html(finder):
+    finder.browser.html = f'<div data-src="{VIMEO}"></div>'
+    found = finder.find(PAGE)
+    assert found.url == VIMEO and found.headers["Referer"] == PAGE
+
+
 @pytest.fixture
 def client(downloads, fake_tools, finder):
-    app = create_app(downloads, lambda: fake_tools, log_file=downloads.parent / "app.log", finder=finder)
+    app = create_app(downloads, lambda: fake_tools, LoginManager(downloads.parent / "logins"), log_file=downloads.parent / "app.log", finder=finder)
     with TestClient(app, base_url="http://127.0.0.1:8000") as c:
         yield c
 

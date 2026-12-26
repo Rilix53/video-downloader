@@ -74,7 +74,7 @@ def create_app(
     finder: MediaFinder | None = None,
 ) -> Starlette:
     logins = logins or LoginManager(ROOT / "logins")
-    finder = finder or MediaFinder(ROOT / "logins")
+    finder = finder or MediaFinder(logins.folder)
     jobs = JobManager(downloads, find_tools, logins.copy_for, finder)
 
     @asynccontextmanager

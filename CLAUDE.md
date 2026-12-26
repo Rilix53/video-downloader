@@ -67,4 +67,4 @@ ffmpeg und Deno kommen über winget (`yt-dlp.FFmpeg`, `DenoLand.Deno`), yt-dlp �
 - `.bat`-Dateien nur in ASCII und mit CRLF speichern; `winget` darin mit `call` aufrufen.
 - UI-Texte und Fehlermeldungen auf Deutsch.
 - Arbeitsdateien heißen immer `v.<ext>`; der Endname entsteht in `jobs.py` und wird an die Pfadlänge angepasst.
-- Tests laufen ohne Internet; yt-dlp wird dort ersetzt.
+- Tests laufen ohne Internet; yt-dlp wird dort ersetzt. Nie den echten Ordner `logins/` benutzen: `create_app` räumt dort auf.
