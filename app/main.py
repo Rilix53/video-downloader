@@ -76,6 +76,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: Starlette):
         logins.clean_up()
+        jobs.rescue()
         yield
         logins.shutdown()
         jobs.shutdown()
@@ -99,14 +100,18 @@ def create_app(
     def index(_: Request):
         return FileResponse(STATIC / "index.html")
 
-    def load_info(raw_url: str) -> dict:
+    def load_info(raw_url: str, playlist: bool) -> dict:
         url = validate_url(raw_url, resolve)
         tools = find_tools()
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            args = ytdlp.info_args(tools, url, logins.copy_for(url, Path(folder)))
-            exit_code, stdout, stderr = process.run(args, tools, INFO_TIMEOUT)
-        if exit_code != 0:
-            raise ytdlp.classify_error(stderr)
+        for upcoming in (False, True):
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                args = ytdlp.info_args(tools, url, logins.copy_for(url, Path(folder)), playlist=playlist, upcoming=upcoming)
+                exit_code, stdout, stderr = process.run(args, tools, INFO_TIMEOUT)
+            if exit_code == 0:
+                break
+            error = ytdlp.classify_error(stderr)
+            if upcoming or error.code != "upcoming":
+                raise error
         try:
             data = json.loads(stdout)
         except ValueError:
@@ -114,21 +119,30 @@ def create_app(
         return ytdlp.parse_info(data)
 
     async def info(request: Request):
-        body = await read_body(request, {"url"})
-        return JSONResponse(await run_in_threadpool(load_info, body["url"]))
+        body = await read_body(request, {"url", "playlist"})
+        return JSONResponse(await run_in_threadpool(load_info, body["url"], body.get("playlist") is True))
 
-    def start_job(raw_url: str, kind: str, height: int | None) -> dict:
+    def start_job(raw_url: str, kind: str, height: int | None, details: dict) -> dict:
         url = validate_url(raw_url, resolve)
         find_tools()  # fehlende Programme sofort melden
-        return jobs.start(url, kind, height).as_dict()
+        return jobs.start(url, kind, height, **details).as_dict()
 
     async def start_download(request: Request):
-        body = await read_body(request, {"url", "kind", "height"})
-        kind, height = body.get("kind"), body.get("height")
+        body = await read_body(request, {"url", "kind", "height", "title", "number", "item", "live"})
+        kind, title, live = body.get("kind"), body.get("title", ""), body.get("live")
+        height, number, item = body.get("height"), body.get("number"), body.get("item")
         # type() statt isinstance(), weil True sonst als Zahl durchginge.
-        if kind not in ("mp4", "mp3") or not (height is None or (type(height) is int and 1 <= height <= 20000)):
+        numbers_ok = all(n is None or (type(n) is int and 1 <= n <= 20000) for n in (height, number, item))
+        if kind not in ("mp4", "mp3") or live not in (None, "now", "upcoming") or type(title) is not str or not numbers_ok:
             raise AppError("bad_request")
-        return JSONResponse(await run_in_threadpool(start_job, body["url"], kind, height), status_code=202)
+        details = {"title": title[:300], "number": number, "item": item, "live": live}
+        return JSONResponse(await run_in_threadpool(start_job, body["url"], kind, height, details), status_code=202)
+
+    def list_downloads(_: Request):
+        return JSONResponse({"jobs": [job.as_dict() for job in jobs.all()]})
+
+    def stop_recording(request: Request):
+        return JSONResponse(jobs.stop(str(request.path_params["job_id"])).as_dict())
 
     def download_status(request: Request):
         return JSONResponse(jobs.get(str(request.path_params["job_id"])).as_dict())
@@ -163,6 +177,8 @@ def create_app(
             Route("/", index),
             Route("/api/info", info, methods=["POST"]),
             Route("/api/downloads", start_download, methods=["POST"]),
+            Route("/api/downloads", list_downloads, methods=["GET"]),
+            Route("/api/downloads/{job_id:uuid}/stop", stop_recording, methods=["POST"]),
             Route("/api/downloads/{job_id:uuid}", download_status, methods=["GET"]),
             Route("/api/downloads/{job_id:uuid}", cancel_download, methods=["DELETE"]),
             Route("/api/downloads/{job_id:uuid}/file", download_file, methods=["GET"]),

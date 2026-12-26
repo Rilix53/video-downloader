@@ -28,6 +28,7 @@ def test_parse_info_lists_each_height_once_descending():
     assert ytdlp.parse_info(info()) == {
         "title": "Titel", "channel": "Kanal", "duration": 61, "thumbnail": "https://i.example/x.jpg",
         "heights": [1080, 720], "has_video": True, "has_audio": True,
+        "type": "video", "live": None, "starts_at": None,
     }
 
 
@@ -50,16 +51,65 @@ def test_parse_info_direct_file_with_unknown_codecs_offers_both():
 
 
 @pytest.mark.parametrize("data,code", [
-    (info(is_live=True), "livestream"),
-    (info(live_status="is_upcoming"), "livestream"),
-    ({"_type": "playlist", "entries": [{"id": "1"}, {"id": "2"}]}, "playlist"),
     ({"_type": "playlist", "entries": []}, "playlist"),
+    ({"_type": "playlist", "entries": [{"_type": "url", "url": "https://e.com/1", "title": "[Private video]"}]}, "playlist"),
     ({"id": "x", "title": "x", "formats": []}, "no_formats"),
 ])
 def test_parse_info_rejects(data, code):
     with pytest.raises(AppError) as e:
         ytdlp.parse_info(data)
     assert e.value.code == code
+
+
+def link(n, **extra):
+    return {"_type": "url", "url": f"https://e.com/{n}", "title": f"Teil {n}", "duration": 61.0, **extra}
+
+
+def test_playlist_lists_links_and_skips_unavailable_and_live_entries():
+    parsed = ytdlp.parse_info({"_type": "playlist", "title": "Serie", "uploader": "Kanal", "entries": [
+        link(1), None, link(2, title="[Deleted video]"), link(3, live_status="is_live"), link(4, live_status="was_live")]})
+    assert parsed == {
+        "type": "playlist", "title": "Serie", "channel": "Kanal", "truncated": False, "skipped": 3,
+        "entries": [
+            {"url": "https://e.com/1", "item": None, "title": "Teil 1", "duration": 61},
+            {"url": "https://e.com/4", "item": None, "title": "Teil 4", "duration": 61},
+        ],
+    }
+
+
+def test_channel_sections_are_merged():
+    parsed = ytdlp.parse_info({"_type": "playlist", "title": "Kanal", "entries": [
+        {"_type": "playlist", "title": "Videos", "entries": [link(1)]},
+        {"_type": "playlist", "title": "Shorts", "entries": [link(2)]}]})
+    assert [e["url"] for e in parsed["entries"]] == ["https://e.com/1", "https://e.com/2"]
+
+
+def test_videos_embedded_in_one_page_are_addressed_by_position():
+    page = {"_type": "playlist", "title": "Seite", "entries": [info(title="A"), info(title="B")]}
+    assert [(e["url"], e["item"], e["title"]) for e in ytdlp.parse_info(page)["entries"]] == [(None, 1, "A"), (None, 2, "B")]
+
+
+def test_playlists_inside_a_playlist_are_skipped():
+    # Sonst würde von jeder dieser Playlists nur das erste Video geladen.
+    parsed = ytdlp.parse_info({"_type": "playlist", "entries": [link(1), link(2, ie_key="YoutubeTab")]})
+    assert (len(parsed["entries"]), parsed["skipped"]) == (1, 1)
+
+
+def test_long_playlist_is_truncated():
+    parsed = ytdlp.parse_info({"_type": "playlist", "entries": [link(n) for n in range(501)]})
+    assert len(parsed["entries"]) == 500 and parsed["truncated"]
+
+
+def test_running_livestream_offers_heights_with_picture_and_sound():
+    data = info(live_status="is_live")
+    data["formats"].append({"format_id": "94", "ext": "mp4", "vcodec": "avc1", "acodec": "mp4a", "height": 480})
+    parsed = ytdlp.parse_info(data)
+    assert (parsed["live"], parsed["heights"]) == ("now", [480])
+
+
+def test_announced_stream_reports_start_time():
+    parsed = ytdlp.parse_info({"id": "x", "title": "Bald", "live_status": "is_upcoming", "release_timestamp": 1798455600})
+    assert (parsed["live"], parsed["starts_at"], parsed["has_video"]) == ("upcoming", 1798455600, True)
 
 
 def test_parse_info_unwraps_page_with_single_embedded_video():
@@ -70,6 +120,8 @@ def test_parse_info_unwraps_page_with_single_embedded_video():
     ytdlp.info_args(TOOLS, URL),
     ytdlp.download_args(TOOLS, URL, "mp4", 720),
     ytdlp.download_args(TOOLS, URL, "mp3", None),
+    ytdlp.download_args(TOOLS, URL, "mp4", 720, live="upcoming"),
+    ytdlp.info_args(TOOLS, URL, playlist=True),
 ])
 def test_every_call_ignores_config_and_separates_url(args):
     assert args[-2:] == ["--", URL]
@@ -77,10 +129,24 @@ def test_every_call_ignores_config_and_separates_url(args):
     assert args[args.index("--ffmpeg-location") + 1] == str(Path("C:/ff"))
 
 
-def test_mp4_args_restrict_to_height():
+def test_mp4_args_prefer_chosen_height():
     args = ytdlp.download_args(TOOLS, URL, "mp4", 720)
-    selector = args[args.index("-f") + 1]
-    assert all("[height=720]" in part for part in selector.split("/"))
+    assert args[args.index("-S") + 1].startswith("height:720,")
+
+
+def test_only_recordings_accept_livestreams():
+    assert "!is_live" in ytdlp.download_args(TOOLS, URL, "mp4", None)
+    assert "!is_live" not in ytdlp.download_args(TOOLS, URL, "mp4", None, live="now")
+
+
+def test_only_announced_streams_are_waited_for():
+    assert "--wait-for-video" in ytdlp.download_args(TOOLS, URL, "mp4", None, live="upcoming")
+    assert "--wait-for-video" not in ytdlp.download_args(TOOLS, URL, "mp4", None, live="now")
+
+
+def test_item_selects_position_on_page():
+    args = ytdlp.download_args(TOOLS, URL, "mp4", None, item=3)
+    assert args[args.index("--playlist-items") + 1] == "3" and args.index("--yes-playlist") > args.index("--no-playlist")
 
 
 @pytest.mark.parametrize("line,code", [
@@ -100,6 +166,9 @@ def test_mp4_args_restrict_to_height():
     ("ERROR: Postprocessing: Conversion failed!", "convert"),
     ("ERROR: Requested format is not available. Use --list-formats", "format_unavailable"),
     ("ERROR: Postprocessing: [WinError 4551] Eine Anwendungssteuerungsrichtlinie hat diese Datei blockiert", "blocked"),
+    ("ERROR: [youtube] x: This live event will begin in 42 hours.", "upcoming"),
+    ("ERROR: [youtube] x: Premieres in 5 hours", "upcoming"),
+    ("ERROR: [twitch:stream] x: The channel is offline; it is offline", "livestream"),
     ("ERROR: etwas völlig Neues", "unknown"),
     ("", "unknown"),
 ])

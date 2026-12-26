@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -21,6 +22,9 @@ from .tools import Tools
 log = logging.getLogger(__name__)
 
 MAX_PARALLEL = 2
+MAX_RECORDINGS = 4  # eigene Plätze, damit lange Aufnahmen keine Downloads aufhalten
+MARKER = "aufnahme.json"  # kennzeichnet Aufnahmen, die nach einem Absturz gerettet werden
+FINAL = ("done", "error", "cancelled")
 MAX_PATH = 259  # Windows-Grenze ohne abschließendes Nullzeichen
 LEFTOVER_AGE = 24 * 60 * 60
 RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\.|$)", re.IGNORECASE)
@@ -86,22 +90,49 @@ class Job:
     url: str
     kind: str
     height: int | None
+    title: str = ""  # Anzeigename in der Oberfläche
+    number: int | None = None  # Platz in der Playlist, kommt vor den Dateinamen
+    item: int | None = None  # Position auf einer Seite mit mehreren Videos
+    live: str | None = None  # "now" oder "upcoming": aufnehmen statt herunterladen
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    status: str = "queued"  # queued, downloading, processing, done, error, cancelled
+    # queued, downloading, processing, done, error, cancelled; bei Aufnahmen auch waiting und recording
+    status: str = "queued"
     percent: float | None = None
     speed: float | None = None
     eta: float | None = None
     path: Path | None = None
     error: AppError | None = None
     process: subprocess.Popen | None = None
+    folder: Path | None = None
+    started: float | None = None
+    stopping: bool = False
 
     def as_dict(self) -> dict:
+        recording, source = self.status == "recording", None
+        if recording and self.folder:
+            source = recorded_file(self.folder)
         return {
-            "id": self.id, "status": self.status, "kind": self.kind,
+            "id": self.id, "status": self.status, "kind": self.kind, "title": self.title,
+            "number": self.number, "live": self.live,
             "percent": self.percent, "speed": self.speed, "eta": self.eta,
+            "elapsed": int(time.monotonic() - self.started) if recording and self.started else None,
+            "size": source[1] if source else None,
             "filename": self.path.name if self.path else None,
             "error": self.error.as_dict() if self.error else None,
         }
+
+
+def recorded_file(folder: Path) -> tuple[Path, int] | None:
+    """Findet die bisher aufgenommene Datei und ihre Größe."""
+    found = []
+    for path in folder.glob("v*"):
+        if path.suffix != ".ytdl" and ".temp." not in path.name:
+            try:
+                found.append((path, os.stat(path).st_size))
+            except OSError:
+                pass  # wird gerade umbenannt
+    best = max(found, key=lambda entry: entry[1], default=None)
+    return best if best and best[1] else None
 
 
 class JobManager:
@@ -114,17 +145,41 @@ class JobManager:
         self._jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(MAX_PARALLEL, thread_name_prefix="download")
+        self._recorders = ThreadPoolExecutor(MAX_RECORDINGS, thread_name_prefix="aufnahme")
         self._work.mkdir(parents=True, exist_ok=True)
         # Reste eines Absturzes entfernen. Jüngere Ordner könnten einem laufenden Server gehören.
         for folder in self._work.iterdir():
-            if time.time() - folder.stat().st_mtime > LEFTOVER_AGE:
+            if not (folder / MARKER).exists() and time.time() - folder.stat().st_mtime > LEFTOVER_AGE:
                 self._remove(folder)
 
-    def start(self, url: str, kind: str, height: int | None) -> Job:
-        job = Job(url, kind, height)
+    def start(self, url: str, kind: str, height: int | None, **details) -> Job:
+        job = Job(url, kind, height, **details)
         self._jobs[job.id] = job
-        self._pool.submit(self._run, job)
+        (self._recorders if job.live else self._pool).submit(self._run, job, self._download)
         return job
+
+    def rescue(self) -> None:
+        """Rettet Aufnahmen, die beim Schließen des Fensters oder nach einem Absturz liegen geblieben sind."""
+        for folder in self._work.iterdir():
+            if folder.name in self._jobs or not (folder / MARKER).exists():
+                continue
+            source = recorded_file(folder)
+            if source is None:
+                self._remove(folder)
+                continue
+            try:
+                # Umbenennen gelingt nur, wenn kein anderes Programm mehr hineinschreibt.
+                source[0].rename(folder / "v.rest")
+                meta = json.loads((folder / MARKER).read_text("utf-8"))
+            except (OSError, ValueError):
+                continue
+            job = Job("", meta["kind"], None, title=f"Gerettete Aufnahme: {meta['title']}", live="now",
+                      id=folder.name, number=meta.get("number"), status="processing")
+            self._jobs[job.id] = job
+            self._recorders.submit(self._run, job, lambda job, folder, meta=meta: self._convert(job, folder, meta))
+
+    def all(self) -> list[Job]:
+        return list(self._jobs.values())
 
     def get(self, job_id: str) -> Job:
         try:
@@ -135,12 +190,27 @@ class JobManager:
     def cancel(self, job_id: str) -> Job:
         job = self.get(job_id)
         with self._lock:
-            if job.status in ("done", "error", "cancelled"):
+            if job.status in FINAL:
                 return job
             job.status = "cancelled"
             running = job.process
         if running:
             process.kill_tree(running)
+        return job
+
+    def stop(self, job_id: str) -> Job:
+        """Beendet eine Aufnahme und behält, was schon aufgenommen ist."""
+        job = self.get(job_id)
+        with self._lock:
+            recording = job.status == "recording"
+            if recording:
+                job.stopping, job.status = True, "processing"
+                running = job.process
+        if recording:
+            if running:
+                process.kill_tree(running)
+        elif job.status in ("queued", "waiting"):  # noch nichts aufgenommen
+            self.cancel(job_id)
         return job
 
     def file(self, job_id: str) -> Path:
@@ -153,9 +223,13 @@ class JobManager:
         return path
 
     def shutdown(self) -> None:
-        for job_id in list(self._jobs):
-            self.cancel(job_id)
+        for job in self.all():
+            if job.live and job.status in ("recording", "processing"):
+                self.stop(job.id)
+            else:
+                self.cancel(job.id)
         self._pool.shutdown(wait=True)
+        self._recorders.shutdown(wait=True)
 
     def _set(self, job: Job, **values) -> bool:
         """Ändert den Job, außer er wurde inzwischen abgebrochen."""
@@ -166,17 +240,19 @@ class JobManager:
                 setattr(job, key, value)
             return True
 
-    def _run(self, job: Job) -> None:
-        folder = self._work / job.id
+    def _run(self, job: Job, work: Callable[[Job, Path], dict]) -> None:
+        job.folder = folder = self._work / job.id
         try:
-            if not self._set(job, status="downloading"):
+            # Gerettete Aufnahmen stehen schon auf "processing" und laufen beim Beenden der App zu Ende.
+            starting = "waiting" if job.live else "downloading"
+            if not self._set(job, status=starting if job.status == "queued" else job.status):
                 return
-            folder.mkdir()
-            result = self._download(job, folder)
+            folder.mkdir(exist_ok=True)
+            result = work(job, folder)
             # Unter der Sperre verschieben, damit ein Abbruch keine fertige Datei zurücklässt.
             with self._lock:
                 if job.status != "cancelled":
-                    job.path = self._store(result, folder)
+                    job.path = self._store(result, folder, job.number)
                     job.percent, job.speed, job.eta, job.status = 100, None, None, "done"
         except AppError as error:
             self._set(job, status="error", error=error)
@@ -185,45 +261,84 @@ class JobManager:
             self._set(job, status="error", error=AppError("internal"))
         finally:
             job.process = None
-            self._remove(folder)
+            # Eine Aufnahme lässt sich nicht wiederholen: bei Fehlern für den nächsten Start aufheben.
+            if not (job.status == "error" and (folder / MARKER).exists() and recorded_file(folder)):
+                self._remove(folder)
+
+    def _start_process(self, job: Job, args: list[str], tools: Tools, folder: Path) -> subprocess.Popen | None:
+        with self._lock:
+            if job.status == "cancelled":
+                return None
+            job.process = process.popen(args, tools, cwd=folder)
+            return job.process
+
+    def _convert(self, job: Job, folder: Path, meta: dict) -> dict:
+        """Macht aus dem aufgenommenen Rest eine fertige Datei."""
+        self._set(job, status="processing")
+        source = recorded_file(folder)
+        if source is None:
+            raise AppError("recording_empty")
+        target = folder / f"fertig.{job.kind}"
+        tools = self._find_tools()
+        running = self._start_process(job, ytdlp.convert_args(tools, source[0], target), tools, folder)
+        if running is None:
+            return {}
+        _, errors = running.communicate()
+        if job.status == "cancelled":
+            return {}
+        if running.returncode != 0 or not target.is_file():
+            # Lieber das Original behalten als die Aufnahme verlieren, VLC spielt es ab.
+            log.warning("Umwandeln der Aufnahme fehlgeschlagen: %s", errors[-500:])
+            target = source[0].rename(folder / "original.ts")
+        return {"id": meta["id"], "title": meta["title"], "filepath": str(target)}
 
     def _download(self, job: Job, folder: Path) -> dict:
         tools = self._find_tools()
-        args = ytdlp.download_args(tools, job.url, job.kind, job.height, self._copy_cookies(job.url, folder))
-        with self._lock:
-            if job.status == "cancelled":
-                return {}
-            job.process = running = process.popen(args, tools, cwd=folder)
+        args = ytdlp.download_args(tools, job.url, job.kind, job.height, self._copy_cookies(job.url, folder),
+                                   item=job.item, live=job.live)
+        running = self._start_process(job, args, tools, folder)
+        if running is None:
+            return {}
 
         # stderr nebenher lesen, sonst blockiert yt-dlp bei vollem Puffer.
         errors: list[str] = []
         reader = threading.Thread(target=lambda: errors.extend(running.stderr), daemon=True)
         reader.start()
-        progress, result = Progress(), {}
+        progress, result, meta = Progress(), {}, None
         with running:
             for line in running.stdout:
                 if line.startswith(ytdlp.SIZES):
                     progress.set_sizes(json.loads(line[len(ytdlp.SIZES):]) or [])
-                elif line.startswith(ytdlp.PROGRESS):
+                elif line.startswith(ytdlp.META):
+                    meta = json.loads(line[len(ytdlp.META):])
+                    marker = {**meta, "kind": job.kind, "number": job.number}
+                    (folder / MARKER).write_text(json.dumps(marker), "utf-8")
+                    self._set(job, status="recording", started=time.monotonic())
+                elif line.startswith(ytdlp.PROGRESS) and not job.live:
                     event = json.loads(line[len(ytdlp.PROGRESS):])
                     self._set(job, percent=progress.update(event), speed=event.get("speed"), eta=event.get("eta"))
-                elif line.startswith(ytdlp.CONVERTING) and progress.complete:
+                elif line.startswith(ytdlp.CONVERTING) and progress.complete and not job.live:
                     self._set(job, status="processing", speed=None, eta=None)
                 elif line.startswith(ytdlp.DONE):
                     result = json.loads(line[len(ytdlp.DONE):])
             reader.join()
         if job.status != "cancelled" and (running.returncode != 0 or not result.get("filepath")):
+            if meta and recorded_file(folder):  # beendet oder abgerissen
+                return self._convert(job, folder, meta)
+            if job.stopping:
+                raise AppError("recording_empty")
             raise ytdlp.classify_error("".join(errors))
         return result
 
-    def _store(self, result: dict, folder: Path) -> Path:
+    def _store(self, result: dict, folder: Path, position: int | None) -> Path:
         source = (folder / result["filepath"]).resolve()
         if not source.is_relative_to(folder) or not source.is_file():
             raise AppError("save_failed")
+        title = f"{position:02d} - {result.get('title') or 'video'}" if position else result.get("title") or ""
         limit = min(200, MAX_PATH - _utf16_len(str(self.downloads)) - 1)
         for number in range(1, 1000):
             counter = f" ({number})" if number > 1 else ""
-            name = safe_filename(result.get("title") or "", str(result.get("id") or ""),
+            name = safe_filename(title, str(result.get("id") or ""),
                                  source.suffix[1:], limit - len(counter))
             target = self.downloads / name
             target = target.with_name(f"{target.stem}{counter}{target.suffix}")

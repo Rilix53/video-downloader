@@ -6,7 +6,7 @@ Die yt-dlp.exe wird nicht benutzt: Sie enthält unsignierte DLLs, die die App-St
 import os
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -21,6 +21,11 @@ class Tools:
     ytdlp: list[str]
     ffmpeg_dir: Path
     deno_dir: Path | None
+    ffmpeg_command: list[str] = field(default_factory=list)  # nur für Tests
+
+    @property
+    def ffmpeg(self) -> list[str]:
+        return self.ffmpeg_command or [str(self.ffmpeg_dir / "ffmpeg.exe")]
 
 
 def _winget_packages() -> Path:

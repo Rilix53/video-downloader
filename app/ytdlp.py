@@ -11,6 +11,9 @@ PROGRESS = "@@PROGRESS "
 SIZES = "@@SIZES "
 CONVERTING = "@@CONVERTING"
 DONE = "@@DONE "
+META = "@@META "
+
+MAX_ENTRIES = 500  # je Playlist
 
 
 def _base_args(tools: Tools, cookies: Path | None) -> list[str]:
@@ -22,23 +25,41 @@ def _base_args(tools: Tools, cookies: Path | None) -> list[str]:
     ]
 
 
-def info_args(tools: Tools, url: str, cookies: Path | None = None) -> list[str]:
-    # Zwei flache Einträge reichen, um eine Playlist zu erkennen, ohne sie ganz zu laden.
-    return [*_base_args(tools, cookies), "--dump-single-json", "--flat-playlist", "--playlist-items", "1:2", "--", url]
+def info_args(tools: Tools, url: str, cookies: Path | None = None, *, playlist: bool = False,
+              upcoming: bool = False) -> list[str]:
+    return [
+        *_base_args(tools, cookies),
+        *(["--yes-playlist"] if playlist else []),
+        # Angekündigte Streams haben noch keine Formate, Titel und Startzeit aber schon.
+        *(["--ignore-no-formats-error"] if upcoming else []),
+        # Ein Eintrag mehr als erlaubt, um abgeschnittene Playlists zu erkennen.
+        "--dump-single-json", "--flat-playlist", "--playlist-items", f"1:{MAX_ENTRIES + 1}", "--", url,
+    ]
 
 
-def download_args(tools: Tools, url: str, kind: str, height: int | None, cookies: Path | None = None) -> list[str]:
+def download_args(tools: Tools, url: str, kind: str, height: int | None, cookies: Path | None = None, *,
+                  item: int | None = None, live: str | None = None) -> list[str]:
     if kind == "mp3":
-        selection = ["-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0"]
+        formats = "ba[protocol^=m3u8]/b/ba" if live else "ba/b"
+        selection = ["-f", formats, "-x", "--audio-format", "mp3", "--audio-quality", "0"]
     else:
-        h = f"[height={int(height)}]" if height else ""
+        # height:720 heißt: bis 720p das Beste, sonst das Nächstgrößere.
         selection = [
-            "-f", f"bv*{h}+ba/b{h}/bv*{h}",
-            "-S", "res,vcodec:h264,acodec:aac",
+            "-f", "b/bv*+ba" if live else "bv*+ba/b/bv*",
+            "-S", f"{f'height:{int(height)}' if height else 'res'},vcodec:h264,acodec:aac",
             "--merge-output-format", "mp4", "--remux-video", "mp4",
         ]
+    if live:
+        # MPEG-TS bleibt lesbar, auch wenn die Aufnahme mittendrin endet.
+        selection += ["--hls-use-mpegts", "--print", "before_dl:" + META + "%(.{id,title})j"]
+        if live == "upcoming":
+            selection += ["--wait-for-video", "30"]
+    else:
+        selection += ["--match-filters", "!is_live"]
     return [
-        *_base_args(tools, cookies), "--playlist-items", "1", "--match-filters", "!is_live", *selection,
+        *_base_args(tools, cookies),
+        *(["--yes-playlist", "--playlist-items", str(int(item))] if item else ["--playlist-items", "1"]),
+        *selection,
         # Kurzer fester Name im Arbeitsordner: Windows erlaubt nur 260 Zeichen pro Pfad.
         "-o", "v.%(ext)s",
         "--newline", "--progress",
@@ -51,38 +72,91 @@ def download_args(tools: Tools, url: str, kind: str, height: int | None, cookies
     ]
 
 
+def convert_args(tools: Tools, source: Path, target: Path) -> list[str]:
+    """Macht aus einer abgebrochenen Aufnahme eine normale Datei."""
+    if target.suffix == ".mp3":
+        streams = ["-vn", "-c:a", "libmp3lame", "-q:a", "0"]
+    else:
+        streams = ["-map", "0:v?", "-map", "0:a?", "-c", "copy", "-movflags", "+faststart"]
+    return [*tools.ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(source), *streams, str(target)]
+
+
 def _has_video(fmt: dict) -> bool:
     if fmt.get("ext") == "mhtml" or fmt.get("vcodec") == "none":
         return False
     return bool(fmt.get("vcodec")) or fmt.get("video_ext") != "none"
 
 
+def _seconds(value: float | None) -> int | None:
+    return int(value) if value else None
+
+
+def _live_state(data: dict) -> str | None:
+    if data.get("live_status") == "is_upcoming":
+        return "upcoming"
+    return "now" if data.get("is_live") or data.get("live_status") == "is_live" else None
+
+
+def _parse_playlist(data: dict) -> dict:
+    found, skipped = [], 0
+
+    def collect(entries: list, nested: bool) -> None:
+        nonlocal skipped
+        for position, entry in enumerate(entries, 1):
+            if entry and entry.get("entries") is not None:  # Bereich eines Kanals, z. B. "Shorts"
+                collect(entry["entries"], True)
+                continue
+            linked = bool(entry) and str(entry.get("_type")).startswith("url")
+            usable = linked or (bool(entry) and entry.get("formats") and not nested)
+            if not usable or str(entry.get("ie_key")).endswith(("Tab", "Playlist")) or _live_state(entry) or entry.get("title") in ("[Private video]", "[Deleted video]"):
+                skipped += 1
+                continue
+            found.append({
+                "url": entry["url"] if linked else None,
+                "item": None if linked else position,  # Video steckt direkt in der Seite
+                "title": entry.get("title") or f"Video {len(found) + 1}",
+                "duration": _seconds(entry.get("duration")),
+            })
+
+    collect(data.get("entries") or [], False)
+    if not found:
+        raise AppError("playlist")
+    return {
+        "type": "playlist", "title": data.get("title") or "Playlist",
+        "channel": data.get("channel") or data.get("uploader"),
+        "entries": found[:MAX_ENTRIES], "truncated": len(found) > MAX_ENTRIES, "skipped": skipped,
+    }
+
+
 def parse_info(data: dict) -> dict:
     if data.get("_type") == "playlist":
         entries = data.get("entries") or []
         # Viele Webseiten liefern ein einzelnes eingebettetes Video als Liste mit einem Eintrag.
-        if len(entries) != 1 or not entries[0].get("formats"):
-            raise AppError("playlist")
+        if len(entries) != 1 or not (entries[0] or {}).get("formats"):
+            return _parse_playlist(data)
         data = entries[0]
-    if data.get("is_live") or data.get("live_status") in ("is_live", "is_upcoming"):
-        raise AppError("livestream")
 
+    live = _live_state(data)
     formats = data.get("formats") or []
     video = [f for f in formats if _has_video(f)]
     has_audio = any(f.get("ext") != "mhtml" and f.get("acodec") != "none" for f in formats)
-    if not video and not has_audio:
+    if live == "now":  # Aufnahmen nutzen Spuren, die Bild und Ton schon zusammen enthalten
+        video = [f for f in video if f.get("acodec") != "none"] or video
+    if live != "upcoming" and not video and not has_audio:
         raise AppError("no_formats")
 
     thumbnail = data.get("thumbnail") or ""
-    duration = data.get("duration")
     return {
+        "type": "video",
         "title": data.get("title") or "Ohne Titel",
         "channel": data.get("channel") or data.get("uploader"),
-        "duration": int(duration) if duration else None,
+        "duration": _seconds(data.get("duration")),
         "thumbnail": thumbnail if thumbnail.startswith("https://") else None,
         "heights": sorted({f["height"] for f in video if f.get("height")}, reverse=True),
-        "has_video": bool(video),
-        "has_audio": has_audio,
+        "has_video": bool(video) or live == "upcoming",
+        "has_audio": has_audio or live == "upcoming",
+        "live": live,
+        "starts_at": _seconds(data.get("release_timestamp")) if live == "upcoming" else None,
     }
 
 
@@ -94,7 +168,8 @@ _ERROR_PATTERNS = [
     (r"Private video|video is private", "private"),
     (r"confirm your age|age.?restricted|log ?in|sign in|--cookies|authentication|members.only|HTTP Error 401", "login_required"),
     (r"geo.?restrict|your (country|location|region)", "geo_blocked"),
-    (r"live event will begin|Premieres in|is offline", "livestream"),
+    (r"live event will begin|Premieres in", "upcoming"),
+    (r"is offline|not currently live", "livestream"),
     (r"Unsupported URL|No video formats found|no video in this", "unsupported"),
     (r"Requested format is not available", "format_unavailable"),
     (r"No space left|Errno 28\b|not enough space", "disk_full"),

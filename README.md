@@ -22,6 +22,24 @@ Den jeweiligen Lizenzbedingungen wird dabei automatisch zugestimmt.
 
 Die Videos liegen im Ordner `downloads`.
 
+## Ganze Playlists
+
+1. Adresse der Playlist oder des Kanals einfügen und **Prüfen** klicken. Bei einem Video aus einer Playlist erscheint
+   der Knopf **Ganze Playlist anzeigen**.
+2. Nicht gewünschte Videos abwählen, Format und Qualität wählen, laden. Zwei Videos laufen gleichzeitig, der Rest wartet.
+
+Auf Wunsch bekommen die Dateien die Nummer aus der Playlist vorangestellt. Angezeigt werden höchstens 500 Videos.
+
+## Livestreams aufnehmen
+
+1. Adresse des Livestreams einfügen, **Prüfen** und **Aufnahme starten** klicken. Aufgenommen wird ab diesem Moment.
+2. **Aufnahme beenden** speichert das bisher Aufgenommene. Endet der Stream, wird von selbst gespeichert.
+
+- Angekündigte Streams lassen sich mit **Aufnahme vormerken** einplanen. Nach einem Neustart der App neu vormerken.
+- Die App muss geöffnet bleiben, und der PC darf nicht in den Energiesparmodus gehen.
+- Wird das Fenster mitten in einer Aufnahme geschlossen, rettet die App das Aufgenommene beim nächsten Start.
+- Schon beendete Streams lädst du wie ein normales Video.
+
 ## Videos hinter einer Anmeldung
 
 1. **Bei einer Webseite anmelden** aufklappen, die Adresse der Webseite einfügen, **Anmeldefenster öffnen** klicken.

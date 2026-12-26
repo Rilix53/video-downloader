@@ -48,7 +48,11 @@ ffmpeg und Deno kommen über winget (`yt-dlp.FFmpeg`, `DenoLand.Deno`), yt-dlp �
 - Keine Python-Pakete mit vorkompilierten Teilen (`.pyd`, z. B. FastAPI/pydantic): die App-Steuerung von
   Windows 11 blockiert sie auf manchen PCs. `tests/test_dependencies.py` prüft das.
 - yt-dlp und ffmpeg nur als Argumentliste starten, nie mit `shell=True`. Die URL steht immer hinter `--`.
-- Der Client schickt nur URL, Format-Art und Höhe, nie yt-dlp-Argumente, Format-Strings oder Pfade.
+- Der Client schickt nur URL, Format-Art, Höhe, Anzeigetitel, Nummer, Position und Live-Art, nie yt-dlp-Argumente,
+  Format-Strings oder Pfade.
+- Playlists startet der Client als einzelne Downloads. Aufnahmen (`live`) haben eigene Plätze (`MAX_RECORDINGS`).
+- Aufnahmen nie ungefragt löschen: `aufnahme.json` im Arbeitsordner kennzeichnet sie, `rescue()` rettet sie beim Start.
+- Programme nur über `process.popen` starten: Das Job-Objekt beendet sie, wenn die App endet.
 - Dateien nur über die Job-ID ausliefern und prüfen, dass der aufgelöste Pfad in `downloads/` liegt.
 - Texte von yt-dlp (Titel, Fehler) im Frontend nur mit `textContent` einsetzen, nie mit `innerHTML`.
 - Anmeldungen (`login.py`, `browser.py`): Der Nutzer meldet sich selbst im Edge- oder Chrome-Fenster an, die App nimmt

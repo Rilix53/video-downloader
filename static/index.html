@@ -14,7 +14,7 @@
     <h1>Video-Downloader</h1>
 
     <form id="url-form" novalidate>
-      <label for="url">Adresse des Videos</label>
+      <label for="url">Adresse von Video, Playlist oder Livestream</label>
       <div class="url-row">
         <input id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048"
                placeholder="https://…" aria-describedby="error" autofocus>
@@ -41,7 +41,17 @@
         <div class="about">
           <h2 id="title"></h2>
           <p class="meta"><span id="channel"></span><span id="duration"></span></p>
+          <button id="open-playlist" type="button" hidden>Ganze Playlist anzeigen</button>
         </div>
+      </div>
+      <p id="live-hint" class="hint" hidden></p>
+      <div id="playlist" hidden>
+        <div class="list-head">
+          <p id="playlist-count" class="hint" role="status"></p>
+          <button id="toggle-all" type="button">Alle abwählen</button>
+        </div>
+        <ul id="entry-list" tabindex="0" aria-label="Videos der Playlist"></ul>
+        <label class="check"><input id="numbered" type="checkbox" checked> Dateien nach Reihenfolge nummerieren</label>
       </div>
       <form id="download-form" class="options">
         <fieldset>
@@ -80,7 +90,11 @@
     </details>
 
     <section id="downloads" aria-labelledby="downloads-title" hidden>
-      <h2 id="downloads-title">Downloads</h2>
+      <div class="list-head">
+        <h2 id="downloads-title">Downloads</h2>
+        <button id="cancel-all" type="button" hidden>Alle abbrechen</button>
+      </div>
+      <p id="downloads-summary" class="hint" hidden></p>
       <ul id="job-list"></ul>
     </section>
 
@@ -95,10 +109,15 @@
     </li>
   </template>
 
+  <template id="entry-template">
+    <li><label class="check"><input type="checkbox" checked> <span class="entry-title"></span><span class="entry-time"></span></label></li>
+  </template>
+
   <template id="job-template">
     <li>
       <p class="job-title"></p>
       <div class="job-actions">
+        <button class="stop primary" type="button" hidden>Aufnahme beenden</button>
         <button class="cancel" type="button">Abbrechen</button>
         <a class="button primary save" download hidden>Datei speichern</a>
       </div>

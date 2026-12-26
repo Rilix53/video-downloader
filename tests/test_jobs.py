@@ -45,6 +45,11 @@ def test_existing_file_is_not_overwritten(manager):
     assert first.path.read_bytes() == b"alt"
 
 
+def test_playlist_number_is_put_in_front_of_the_name(manager):
+    job = finish(manager, manager.start(BASE + "ok", "mp4", None, number=7))
+    assert job.path.name.startswith("07 - ")
+
+
 def test_ytdlp_error_is_translated(manager, downloads):
     job = finish(manager, manager.start(BASE + "private", "mp4", None))
     assert (job.status, job.error.code) == ("error", "private")

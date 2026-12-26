@@ -30,6 +30,16 @@ if "--dump-single-json" in args:
     if mode == "garbage":
         out("kein json")
         sys.exit(0)
+    if mode == "bald":
+        if "--ignore-no-formats-error" not in args:
+            print("ERROR: [youtube] x: This live event will begin in 42 hours.", file=sys.stderr)
+            sys.exit(1)
+        out(json.dumps({"id": "x1", "title": "Bald", "live_status": "is_upcoming", "release_timestamp": 1798455600}))
+        sys.exit(0)
+    if "--yes-playlist" in args:
+        out(json.dumps({"_type": "playlist", "title": "Serie", "entries": [
+            {"_type": "url", "url": "https://example.com/ok", "title": "Teil 1"}]}))
+        sys.exit(0)
     out(json.dumps({"id": "x1", "title": "Tëst <b>", "formats": [
         {"ext": "mp4", "vcodec": "avc1", "acodec": "mp4a", "height": 360}]}))
     sys.exit(0)
@@ -39,6 +49,17 @@ if mode == "slow":
     Path(os.environ["FAKE_PID_FILE"]).write_text(str(child.pid))
     progress("v.f1.mp4", 10)
     time.sleep(60)
+if mode.startswith("live"):
+    out('@@META {"id": "s1", "title": "Stream"}')
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]) if mode == "live" else None
+    Path("v.mp4.part").write_bytes(b"kaputt" if mode == "live-kaputt" else b"aufnahme")
+    if child:
+        if "FAKE_PID_FILE" in os.environ:
+            Path(os.environ["FAKE_PID_FILE"]).write_text(str(child.pid))
+        time.sleep(60)
+    if mode != "live-ende":
+        print("ERROR: [x] Verbindung verloren", file=sys.stderr)
+        sys.exit(1)
 if mode == "nofile":
     sys.exit(0)
 

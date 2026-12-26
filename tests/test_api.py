@@ -66,7 +66,8 @@ def test_download_flow_delivers_attachment(client, kind, ending, mime):
 @pytest.mark.parametrize("body", [
     {}, {"url": URL}, {"url": URL, "kind": "exe"}, {"url": URL, "kind": "mp4", "height": "1]/evil"},
     {"url": URL, "kind": "mp4", "height": -1}, {"url": URL, "kind": "mp4", "height": True}, {"url": 5, "kind": "mp4"},
-    [], "text", {"url": URL, "kind": "mp4", "args": ["--exec"]},
+    {"url": URL, "kind": "mp4", "live": "x"}, {"url": URL, "kind": "mp4", "number": 0}, {"url": URL, "kind": "mp4", "item": "1"},
+    {"url": URL, "kind": "mp4", "title": 5}, [], "text", {"url": URL, "kind": "mp4", "args": ["--exec"]},
 ])
 def test_bad_download_requests(client, body):
     r = client.post("/api/downloads", json=body)
@@ -141,3 +142,28 @@ def test_blocked_ytdlp_is_reported(client, fake_tools, tmp_path):
     broken.write_bytes(b"kein Programm")
     fake_tools.ytdlp[:] = [str(broken)]
     assert code(client.post("/api/info", json={"url": URL})) == "blocked"
+
+
+def test_playlist_is_only_opened_on_request(client):
+    assert client.post("/api/info", json={"url": URL}).json()["type"] == "video"
+    body = client.post("/api/info", json={"url": URL, "playlist": True}).json()
+    assert body["type"] == "playlist" and body["entries"][0]["title"] == "Teil 1"
+
+
+def test_announced_stream_is_shown_instead_of_an_error(client):
+    body = client.post("/api/info", json={"url": "https://example.com/bald"}).json()
+    assert body["live"] == "upcoming" and body["starts_at"] == 1798455600
+
+
+def test_all_downloads_are_listed_with_their_title(client):
+    job_id = start(client, title="Mein <b>Titel")
+    wait_final(client, job_id)
+    assert [(j["id"], j["title"]) for j in client.get("/api/downloads").json()["jobs"]] == [(job_id, "Mein <b>Titel")]
+
+
+def test_recording_can_be_stopped_and_fetched(client):
+    job_id = start(client, url="https://example.com/live", live="now")
+    wait_until(lambda: client.get(f"/api/downloads/{job_id}").json()["status"] == "recording")
+    assert client.post(f"/api/downloads/{job_id}/stop").status_code == 200
+    assert wait_final(client, job_id)["status"] == "done"
+    assert client.get(f"/api/downloads/{job_id}/file").content == b"umgewandelt:aufnahme"

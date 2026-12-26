@@ -7,7 +7,7 @@ Stand: 2026-12-26. Status: umgesetzt.
 URL einfügen → Titel, Thumbnail und verfügbare Qualitäten sehen → MP4 oder MP3 wählen → Fortschritt
 verfolgen → Datei liegt in `downloads/` und lässt sich im Browser speichern.
 
-**Nicht enthalten:** Playlists, Livestreams, Login/Cookies, Umgehen von DRM, Zugriff aus dem Netzwerk,
+**Nicht enthalten:** Umgehen von DRM, Zugriff aus dem Netzwerk,
 Download-Verlauf über einen Neustart hinaus. Dateien in `downloads/` löscht die App nicht.
 
 ## Befund auf diesem Rechner

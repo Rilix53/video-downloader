@@ -9,6 +9,7 @@ from app.main import create_app
 from app.tools import Tools
 
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_ytdlp.py"))]
+FAKE_FFMPEG = [sys.executable, str(Path(__file__).with_name("fake_ffmpeg.py"))]
 
 
 def wait_until(check, timeout=10):
@@ -23,7 +24,7 @@ def wait_until(check, timeout=10):
 
 @pytest.fixture
 def fake_tools(tmp_path):
-    return Tools(ytdlp=list(FAKE), ffmpeg_dir=tmp_path, deno_dir=None)
+    return Tools(ytdlp=list(FAKE), ffmpeg_dir=tmp_path, deno_dir=None, ffmpeg_command=FAKE_FFMPEG)
 
 
 @pytest.fixture
