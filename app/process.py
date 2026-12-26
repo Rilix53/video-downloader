@@ -13,10 +13,13 @@ def popen(args: list[str], tools: Tools, cwd: Path | None = None) -> subprocess.
     if tools.deno_dir:
         env["PATH"] = f"{tools.deno_dir}{os.pathsep}{env.get('PATH', '')}"
     env["PYTHONIOENCODING"] = "utf-8"
-    return subprocess.Popen(
-        args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW,
-    )
+    try:
+        return subprocess.Popen(
+            args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+    except OSError as error:
+        raise AppError("blocked", f"{Path(args[0]).name}: {error}") from None
 
 
 def kill_tree(process: subprocess.Popen) -> None:

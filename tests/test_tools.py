@@ -1,4 +1,5 @@
 import os
+import sys
 
 import pytest
 
@@ -56,3 +57,11 @@ def test_missing_packages_lists_winget_ids_of_absent_tools(tmp_path):
     make(tmp_path / "p" / "deno.exe")
     make(tmp_path / "p" / "ffmpeg.exe")  # ohne ffprobe unbrauchbar
     assert tools.missing_packages(search_path=str(tmp_path / "p"), winget_dir=tmp_path) == ["yt-dlp.FFmpeg"]
+
+
+def test_blocked_program_is_reported_with_name_and_reason(tmp_path):
+    broken = tmp_path / "ffmpeg.exe"
+    broken.write_bytes(b"kein Programm")
+    assert tools.start_problem([sys.executable, "--version"]) is None
+    assert tools.start_problem([str(broken), "-version"]).startswith("ffmpeg.exe: ")
+    assert tools.start_problem([sys.executable, "-c", "import sys; sys.exit('Grund')"]).endswith("Grund")

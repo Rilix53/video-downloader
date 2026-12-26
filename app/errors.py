@@ -10,6 +10,7 @@ MESSAGES = {
     # Werkzeuge
     "ytdlp_missing": (503, "yt-dlp wurde nicht gefunden. Installiere es mit: winget install yt-dlp.yt-dlp"),
     "ffmpeg_missing": (503, "ffmpeg wurde nicht gefunden. Installiere es mit: winget install yt-dlp.FFmpeg"),
+    "blocked": (503, "Windows blockiert ein benötigtes Programm (App-Steuerung oder Virenschutz)."),
     # yt-dlp
     "unsupported": (422, "Diese Seite wird nicht unterstützt oder enthält kein Video."),
     "private": (422, "Dieses Video ist privat."),

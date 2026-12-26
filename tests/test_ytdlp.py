@@ -98,6 +98,7 @@ def test_mp4_args_restrict_to_height():
     ("ERROR: unable to write data: [Errno 28] No space left on device", "disk_full"),
     ("ERROR: Postprocessing: Conversion failed!", "convert"),
     ("ERROR: Requested format is not available. Use --list-formats", "format_unavailable"),
+    ("ERROR: Postprocessing: [WinError 4551] Eine Anwendungssteuerungsrichtlinie hat diese Datei blockiert", "blocked"),
     ("ERROR: etwas völlig Neues", "unknown"),
     ("", "unknown"),
 ])
@@ -108,3 +109,7 @@ def test_classify_error(line, code):
 def test_unknown_error_carries_shortened_original_line():
     err = ytdlp.classify_error("ERROR: neu " + "x" * 1000)
     assert err.detail.startswith("neu x") and len(err.detail) <= 300
+
+
+def test_output_without_error_prefix_is_kept_as_detail():
+    assert ytdlp.classify_error("[PYI-1:ERROR] Failed to load Python DLL\n").detail == "[PYI-1:ERROR] Failed to load Python DLL"

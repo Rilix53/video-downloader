@@ -60,7 +60,10 @@ echo       OK
 echo [4/4] Programmteile herunterladen ...
 ".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -r requirements.txt
 if errorlevel 1 goto :failed
-".venv\Scripts\python.exe" -c "import uvicorn, fastapi"
+".venv\Scripts\python.exe" -c "import uvicorn, starlette.applications"
+if errorlevel 1 goto :blocked
+rem Vorhanden heisst nicht startbar: Windows kann yt-dlp oder ffmpeg blockieren.
+".venv\Scripts\python.exe" -m app.tools --check
 if errorlevel 1 goto :blocked
 echo       OK
 
@@ -118,8 +121,8 @@ goto :stop
 
 :blocked
 echo.
-echo  Ein Programmteil ist installiert, aber Windows kann ihn nicht laden.
-echo  Der Grund steht in der letzten Zeile direkt hier oben.
+echo  Alles ist installiert, aber Windows laesst einen Teil nicht starten.
+echo  Der Name und der Grund stehen direkt hier oben.
 echo  Oft blockiert die intelligente App-Steuerung oder der Virenschutz die Datei.
 echo  Bitte ein Foto von diesem Fenster machen und weitergeben.
 goto :stop

@@ -18,6 +18,11 @@ Download-Verlauf über einen Neustart hinaus. Dateien in `downloads/` löscht di
   dann in `%LOCALAPPDATA%\Microsoft\WinGet\Packages`.
 - yt-dlp nutzt Deno für YouTube. Der Deno-Ordner wird dem Subprozess im PATH mitgegeben.
 
+## Nachtrag
+
+Das Backend nutzte zuerst FastAPI. Dessen Abhängigkeit pydantic_core wurde auf einem Laptop von der
+Windows-App-Steuerung blockiert, deshalb läuft es jetzt direkt auf Starlette.
+
 ## Ansätze
 
 | Ansatz | Bewertung |

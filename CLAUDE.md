@@ -1,7 +1,7 @@
 # Video-Downloader
 
 Lokale Web-App für Windows: URL einfügen, Vorschau ansehen, als MP4 oder MP3 herunterladen.
-FastAPI + uvicorn im Backend, reines HTML/CSS/JS im Frontend (kein Build-Step, kein Node.js).
+Starlette + uvicorn im Backend, reines HTML/CSS/JS im Frontend (kein Build-Step, kein Node.js).
 Entwurf und Aufgaben: `docs/PLAN.md`.
 
 ## Befehle (PowerShell, im Projektordner)
@@ -42,6 +42,8 @@ winget upgrade yt-dlp.yt-dlp
 
 ## Regeln
 
+- Keine Python-Pakete mit vorkompilierten Teilen (`.pyd`, z. B. FastAPI/pydantic): die App-Steuerung von
+  Windows 11 blockiert sie auf manchen PCs. `tests/test_dependencies.py` prüft das.
 - yt-dlp und ffmpeg nur als Argumentliste starten, nie mit `shell=True`. Die URL steht immer hinter `--`.
 - Der Client schickt nur URL, Format-Art und Höhe, nie yt-dlp-Argumente, Format-Strings oder Pfade.
 - Dateien nur über die Job-ID ausliefern und prüfen, dass der aufgelöste Pfad in `downloads/` liegt.

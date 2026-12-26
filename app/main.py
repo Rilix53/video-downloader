@@ -5,15 +5,16 @@ import mimetypes
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
-from uuid import UUID
 
-from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
+from starlette.middleware import Middleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
 
 from . import process, ytdlp
 from .errors import AppError
@@ -39,14 +40,15 @@ mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
 
 
-class InfoRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    url: str
-
-
-class DownloadRequest(InfoRequest):
-    kind: Literal["mp4", "mp3"]
-    height: int | None = Field(default=None, ge=1, le=20000)
+async def read_body(request: Request, allowed: set[str]) -> dict:
+    """Liest den JSON-Körper und lehnt unbekannte Felder ab."""
+    try:
+        body = await request.json()
+    except ValueError:
+        raise AppError("bad_request") from None
+    if not isinstance(body, dict) or not set(body) <= allowed or not isinstance(body.get("url"), str):
+        raise AppError("bad_request")
+    return body
 
 
 def error_response(error: AppError) -> JSONResponse:
@@ -64,48 +66,35 @@ def create_app(
     downloads: Path = ROOT / "downloads",
     find_tools: Callable[[], Tools] = default_find_tools,
     resolve: Callable[[str], list[str]] = resolve_host,
-) -> FastAPI:
+) -> Starlette:
     jobs = JobManager(downloads, find_tools)
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI):
+    async def lifespan(_: Starlette):
         yield
         jobs.shutdown()
 
-    app = FastAPI(title="Video-Downloader", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.jobs = jobs
-
-    @app.middleware("http")
     async def guard(request: Request, call_next):
         response = await call_next(request) if is_local(request) else error_response(AppError("forbidden"))
         response.headers.update(SECURITY_HEADERS)
         return response
 
-    @app.exception_handler(AppError)
     async def on_app_error(_: Request, error: AppError):
         return error_response(error)
 
-    @app.exception_handler(RequestValidationError)
-    async def on_bad_request(_: Request, __: RequestValidationError):
-        return error_response(AppError("bad_request"))
-
-    @app.exception_handler(HTTPException)
     async def on_http_error(_: Request, error: HTTPException):
         response = error_response(AppError("not_found" if error.status_code == 404 else "bad_request"))
         response.status_code = error.status_code
         return response
 
-    @app.exception_handler(Exception)
     async def on_crash(_: Request, __: Exception):
         return error_response(AppError("internal"))
 
-    @app.get("/")
-    def index():
+    def index(_: Request):
         return FileResponse(STATIC / "index.html")
 
-    @app.post("/api/info")
-    def info(body: InfoRequest):
-        url = validate_url(body.url, resolve)
+    def load_info(raw_url: str) -> dict:
+        url = validate_url(raw_url, resolve)
         tools = find_tools()
         exit_code, stdout, stderr = process.run(ytdlp.info_args(tools, url), tools, INFO_TIMEOUT)
         if exit_code != 0:
@@ -116,27 +105,49 @@ def create_app(
             raise AppError("unknown") from None
         return ytdlp.parse_info(data)
 
-    @app.post("/api/downloads", status_code=202)
-    def start_download(body: DownloadRequest):
-        url = validate_url(body.url, resolve)
+    async def info(request: Request):
+        body = await read_body(request, {"url"})
+        return JSONResponse(await run_in_threadpool(load_info, body["url"]))
+
+    def start_job(raw_url: str, kind: str, height: int | None) -> dict:
+        url = validate_url(raw_url, resolve)
         find_tools()  # fehlende Programme sofort melden
-        return jobs.start(url, body.kind, body.height).as_dict()
+        return jobs.start(url, kind, height).as_dict()
 
-    @app.get("/api/downloads/{job_id}")
-    def download_status(job_id: UUID):
-        return jobs.get(str(job_id)).as_dict()
+    async def start_download(request: Request):
+        body = await read_body(request, {"url", "kind", "height"})
+        kind, height = body.get("kind"), body.get("height")
+        # type() statt isinstance(), weil True sonst als Zahl durchginge.
+        if kind not in ("mp4", "mp3") or not (height is None or (type(height) is int and 1 <= height <= 20000)):
+            raise AppError("bad_request")
+        return JSONResponse(await run_in_threadpool(start_job, body["url"], kind, height), status_code=202)
 
-    @app.delete("/api/downloads/{job_id}")
-    def cancel_download(job_id: UUID):
-        return jobs.cancel(str(job_id)).as_dict()
+    def download_status(request: Request):
+        return JSONResponse(jobs.get(str(request.path_params["job_id"])).as_dict())
 
-    @app.get("/api/downloads/{job_id}/file")
-    def download_file(job_id: UUID):
-        path = jobs.file(str(job_id))
+    def cancel_download(request: Request):
+        return JSONResponse(jobs.cancel(str(request.path_params["job_id"])).as_dict())
+
+    def download_file(request: Request):
+        path = jobs.file(str(request.path_params["job_id"]))
         media_type = MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")
         return FileResponse(path, filename=path.name, media_type=media_type)
 
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app = Starlette(
+        routes=[
+            Route("/", index),
+            Route("/api/info", info, methods=["POST"]),
+            Route("/api/downloads", start_download, methods=["POST"]),
+            Route("/api/downloads/{job_id:uuid}", download_status, methods=["GET"]),
+            Route("/api/downloads/{job_id:uuid}", cancel_download, methods=["DELETE"]),
+            Route("/api/downloads/{job_id:uuid}/file", download_file, methods=["GET"]),
+            Mount("/static", StaticFiles(directory=STATIC), name="static"),
+        ],
+        middleware=[Middleware(BaseHTTPMiddleware, dispatch=guard)],
+        exception_handlers={AppError: on_app_error, HTTPException: on_http_error, Exception: on_crash},
+        lifespan=lifespan,
+    )
+    app.state.jobs = jobs
     return app
 
 

@@ -86,6 +86,7 @@ def parse_info(data: dict) -> dict:
 
 # Reihenfolge zählt: Spezielles vor Allgemeinem.
 _ERROR_PATTERNS = [
+    (r"WinError (4551|1260|225)\b|Anwendungssteuerung|Application Control", "blocked"),
     (r"DRM", "drm"),
     (r"HTTP Error 429|Too Many Requests|not a bot|rate.?limit", "rate_limited"),
     (r"Private video|video is private", "private"),
@@ -105,8 +106,9 @@ _ERROR_PATTERNS = [
 def classify_error(stderr: str) -> AppError:
     lines = [line[6:].strip() for line in stderr.splitlines() if line.startswith("ERROR:")]
     if not lines:
-        return AppError("unknown")
+        rest = stderr.strip().splitlines()
+        return AppError("unknown", rest[-1][:300] if rest else None)
     for pattern, code in _ERROR_PATTERNS:
         if re.search(pattern, lines[-1], re.IGNORECASE):
-            return AppError(code)
+            return AppError(code, lines[-1][:300] if code == "blocked" else None)
     return AppError("unknown", lines[-1][:300])

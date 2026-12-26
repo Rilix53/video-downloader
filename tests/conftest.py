@@ -3,7 +3,7 @@ import time
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
+from starlette.testclient import TestClient
 
 from app.main import create_app
 from app.tools import Tools
@@ -23,7 +23,7 @@ def wait_until(check, timeout=10):
 
 @pytest.fixture
 def fake_tools(tmp_path):
-    return Tools(ytdlp=FAKE, ffmpeg_dir=tmp_path, deno_dir=None)
+    return Tools(ytdlp=list(FAKE), ffmpeg_dir=tmp_path, deno_dir=None)
 
 
 @pytest.fixture

@@ -65,7 +65,8 @@ def test_download_flow_delivers_attachment(client, kind, ending, mime):
 
 @pytest.mark.parametrize("body", [
     {}, {"url": URL}, {"url": URL, "kind": "exe"}, {"url": URL, "kind": "mp4", "height": "1]/evil"},
-    {"url": URL, "kind": "mp4", "height": -1}, {"url": URL, "kind": "mp4", "args": ["--exec"]},
+    {"url": URL, "kind": "mp4", "height": -1}, {"url": URL, "kind": "mp4", "height": True}, {"url": 5, "kind": "mp4"},
+    [], "text", {"url": URL, "kind": "mp4", "args": ["--exec"]},
 ])
 def test_bad_download_requests(client, body):
     r = client.post("/api/downloads", json=body)
@@ -129,3 +130,14 @@ def test_foreign_origin_is_rejected(client, origin):
 def test_own_origin_is_allowed(client):
     r = client.post("/api/info", json={"url": URL}, headers={"origin": "http://127.0.0.1:8000"})
     assert r.status_code == 200
+
+
+def test_broken_json_is_a_bad_request(client):
+    assert code(client.post("/api/info", content=b"{kaputt")) == "bad_request"
+
+
+def test_blocked_ytdlp_is_reported(client, fake_tools, tmp_path):
+    broken = tmp_path / "yt-dlp.exe"
+    broken.write_bytes(b"kein Programm")
+    fake_tools.ytdlp[:] = [str(broken)]
+    assert code(client.post("/api/info", json={"url": URL})) == "blocked"

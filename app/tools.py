@@ -1,6 +1,8 @@
 """Findet yt-dlp, ffmpeg und Deno: erst im PATH, dann in den WinGet-Ordnern."""
 
 import os
+import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -60,5 +62,37 @@ def missing_packages(search_path: str | None = None, winget_dir: Path | None = N
     return [package for package, name, sibling in needed if _find(name, search_path, winget_dir, sibling) is None]
 
 
+def start_problem(command: list[str]) -> str | None:
+    """Startet ein Programm probeweise und nennt den Grund, falls das nicht geht."""
+    name = Path(command[0]).name
+    try:
+        result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
+                                encoding="utf-8", errors="replace")
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return f"{name}: {error}"
+    if result.returncode != 0:
+        lines = (result.stderr or result.stdout).strip().splitlines()
+        return f"{name}: {lines[-1] if lines else f'Fehlercode {result.returncode}'}"
+    return None
+
+
+def check_start() -> list[str]:
+    """Prüft, ob Windows alle benötigten Programme starten lässt."""
+    found = find_tools()
+    commands = [
+        [*found.ytdlp, "--version"],
+        [str(found.ffmpeg_dir / "ffmpeg.exe"), "-version"],
+        [str(found.ffmpeg_dir / "ffprobe.exe"), "-version"],
+    ]
+    if found.deno_dir:
+        commands.append([str(found.deno_dir / "deno.exe"), "--version"])
+    return [problem for command in commands if (problem := start_problem(command))]
+
+
 if __name__ == "__main__":  # für einrichten.bat
+    if "--check" in sys.argv:
+        problems = check_start()
+        for problem in problems:
+            print(problem)
+        sys.exit(1 if problems else 0)
     print(*missing_packages(), sep="\n")

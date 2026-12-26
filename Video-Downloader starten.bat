@@ -4,7 +4,7 @@ title Video-Downloader
 cd /d "%~dp0"
 
 if not exist ".venv\Scripts\python.exe" goto :not_ready
-".venv\Scripts\python.exe" -c "import uvicorn, fastapi"
+".venv\Scripts\python.exe" -c "import uvicorn, starlette.applications"
 if errorlevel 1 goto :blocked
 
 echo.
