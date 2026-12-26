@@ -12,9 +12,9 @@ MESSAGES = {
     "ffmpeg_missing": (503, "ffmpeg wurde nicht gefunden. Doppelklicke noch einmal auf „einrichten“."),
     "blocked": (503, "Windows blockiert ein benötigtes Programm (App-Steuerung oder Virenschutz)."),
     # yt-dlp
-    "unsupported": (422, "Diese Seite wird nicht unterstützt oder enthält kein Video."),
+    "unsupported": (422, "Diese Seite wird nicht unterstützt oder zeigt kein Video. Falls man sich dort anmelden muss: unten „Bei einer Webseite anmelden“ nutzen."),
     "private": (422, "Dieses Video ist privat."),
-    "login_required": (422, "Für dieses Video ist eine Anmeldung oder Altersfreigabe nötig. Das unterstützt die App nicht."),
+    "login_required": (422, "Für dieses Video ist eine Anmeldung nötig. Nutze unten „Bei einer Webseite anmelden“ und prüfe die Adresse danach noch einmal."),
     "geo_blocked": (422, "Dieses Video ist in deiner Region gesperrt."),
     "unavailable": (422, "Dieses Video ist nicht verfügbar. Vielleicht wurde es gelöscht."),
     "livestream": (422, "Livestreams und angekündigte Premieren werden nicht unterstützt."),
@@ -28,6 +28,12 @@ MESSAGES = {
     "disk_full": (507, "Auf dem Laufwerk ist kein Speicherplatz mehr frei."),
     "convert": (500, "Die Datei konnte nicht zusammengefügt oder umgewandelt werden."),
     "unknown": (502, "yt-dlp konnte dieses Video nicht laden. Oft hilft ein Update: noch einmal „einrichten“ doppelklicken."),
+    # Anmeldung
+    "login_open": (409, "Es ist schon ein Anmeldefenster offen. Schließe es zuerst."),
+    "login_empty": (422, "Es wurde keine Anmeldung gefunden. Melde dich im Fenster an, bevor du es schließt."),
+    "login_not_allowed": (422, "Diese Seite bietet ihre Videos nur zum Online-Ansehen an, deshalb ist die Anmeldung hier gesperrt."),
+    "browser_missing": (503, "Für die Anmeldung wird Microsoft Edge oder Google Chrome gebraucht."),
+    "browser_failed": (503, "Das Anmeldefenster konnte nicht geöffnet werden. Versuche es noch einmal."),
     # Jobs
     "job_not_found": (404, "Dieser Download ist nicht bekannt."),
     "not_ready": (409, "Dieser Download ist noch nicht fertig."),

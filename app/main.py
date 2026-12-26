@@ -2,6 +2,7 @@
 
 import json
 import mimetypes
+import tempfile
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,6 +20,7 @@ from starlette.staticfiles import StaticFiles
 from . import process, ytdlp
 from .errors import AppError
 from .jobs import JobManager
+from .login import LoginManager
 from .tools import Tools, find_tools as default_find_tools
 from .validation import resolve_host, validate_url
 
@@ -66,12 +68,16 @@ def create_app(
     downloads: Path = ROOT / "downloads",
     find_tools: Callable[[], Tools] = default_find_tools,
     resolve: Callable[[str], list[str]] = resolve_host,
+    logins: LoginManager | None = None,
 ) -> Starlette:
-    jobs = JobManager(downloads, find_tools)
+    logins = logins or LoginManager(ROOT / "logins")
+    jobs = JobManager(downloads, find_tools, logins.copy_for)
 
     @asynccontextmanager
     async def lifespan(_: Starlette):
+        logins.clean_up()
         yield
+        logins.shutdown()
         jobs.shutdown()
 
     async def guard(request: Request, call_next):
@@ -96,7 +102,9 @@ def create_app(
     def load_info(raw_url: str) -> dict:
         url = validate_url(raw_url, resolve)
         tools = find_tools()
-        exit_code, stdout, stderr = process.run(ytdlp.info_args(tools, url), tools, INFO_TIMEOUT)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            args = ytdlp.info_args(tools, url, logins.copy_for(url, Path(folder)))
+            exit_code, stdout, stderr = process.run(args, tools, INFO_TIMEOUT)
         if exit_code != 0:
             raise ytdlp.classify_error(stderr)
         try:
@@ -133,6 +141,23 @@ def create_app(
         media_type = MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")
         return FileResponse(path, filename=path.name, media_type=media_type)
 
+    def login_state(_: Request):
+        return JSONResponse(logins.state())
+
+    async def start_login(request: Request):
+        body = await read_body(request, {"url"})
+        url = await run_in_threadpool(validate_url, body["url"], resolve)
+        logins.start(url)
+        return JSONResponse(logins.state(), status_code=202)
+
+    def finish_login(_: Request):
+        logins.finish()
+        return JSONResponse(logins.state())
+
+    def remove_login(request: Request):
+        logins.remove(request.path_params["site"])
+        return JSONResponse(logins.state())
+
     app = Starlette(
         routes=[
             Route("/", index),
@@ -141,6 +166,10 @@ def create_app(
             Route("/api/downloads/{job_id:uuid}", download_status, methods=["GET"]),
             Route("/api/downloads/{job_id:uuid}", cancel_download, methods=["DELETE"]),
             Route("/api/downloads/{job_id:uuid}/file", download_file, methods=["GET"]),
+            Route("/api/logins", login_state, methods=["GET"]),
+            Route("/api/logins", start_login, methods=["POST"]),
+            Route("/api/logins/finish", finish_login, methods=["POST"]),
+            Route("/api/logins/{site}", remove_login, methods=["DELETE"]),
             Mount("/static", StaticFiles(directory=STATIC), name="static"),
         ],
         middleware=[Middleware(BaseHTTPMiddleware, dispatch=guard)],

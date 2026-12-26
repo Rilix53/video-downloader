@@ -1,6 +1,7 @@
 """Baut yt-dlp-Aufrufe und wertet deren Ausgabe aus."""
 
 import re
+from pathlib import Path
 
 from .errors import AppError
 from .tools import Tools
@@ -12,20 +13,21 @@ CONVERTING = "@@CONVERTING"
 DONE = "@@DONE "
 
 
-def _base_args(tools: Tools) -> list[str]:
+def _base_args(tools: Tools, cookies: Path | None) -> list[str]:
     return [
         *tools.ytdlp, "--ignore-config", "--no-playlist", "--no-warnings",
         "--encoding", "utf-8", "--color", "never",
         "--ffmpeg-location", str(tools.ffmpeg_dir),
+        *(["--cookies", str(cookies)] if cookies else []),
     ]
 
 
-def info_args(tools: Tools, url: str) -> list[str]:
+def info_args(tools: Tools, url: str, cookies: Path | None = None) -> list[str]:
     # Zwei flache Einträge reichen, um eine Playlist zu erkennen, ohne sie ganz zu laden.
-    return [*_base_args(tools), "--dump-single-json", "--flat-playlist", "--playlist-items", "1:2", "--", url]
+    return [*_base_args(tools, cookies), "--dump-single-json", "--flat-playlist", "--playlist-items", "1:2", "--", url]
 
 
-def download_args(tools: Tools, url: str, kind: str, height: int | None) -> list[str]:
+def download_args(tools: Tools, url: str, kind: str, height: int | None, cookies: Path | None = None) -> list[str]:
     if kind == "mp3":
         selection = ["-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0"]
     else:
@@ -36,7 +38,7 @@ def download_args(tools: Tools, url: str, kind: str, height: int | None) -> list
             "--merge-output-format", "mp4", "--remux-video", "mp4",
         ]
     return [
-        *_base_args(tools), "--playlist-items", "1", "--match-filters", "!is_live", *selection,
+        *_base_args(tools, cookies), "--playlist-items", "1", "--match-filters", "!is_live", *selection,
         # Kurzer fester Name im Arbeitsordner: Windows erlaubt nur 260 Zeichen pro Pfad.
         "-o", "v.%(ext)s",
         "--newline", "--progress",
@@ -90,7 +92,7 @@ _ERROR_PATTERNS = [
     (r"DRM", "drm"),
     (r"HTTP Error 429|Too Many Requests|not a bot|rate.?limit", "rate_limited"),
     (r"Private video|video is private", "private"),
-    (r"confirm your age|age.?restricted|log ?in|sign in|--cookies|authentication|members.only", "login_required"),
+    (r"confirm your age|age.?restricted|log ?in|sign in|--cookies|authentication|members.only|HTTP Error 401", "login_required"),
     (r"geo.?restrict|your (country|location|region)", "geo_blocked"),
     (r"live event will begin|Premieres in|is offline", "livestream"),
     (r"Unsupported URL|No video formats found|no video in this", "unsupported"),

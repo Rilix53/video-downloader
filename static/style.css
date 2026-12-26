@@ -99,9 +99,16 @@ button:disabled, button:disabled:hover { background: var(--control); color: var(
 .segments input:disabled { cursor: default; }
 .segments input:disabled + span { background: transparent; color: var(--line); text-decoration: line-through; }
 
+#login { margin-top: 2rem; }
+#login summary { cursor: pointer; }
+#login form { margin-top: 1rem; }
+.hint { margin-top: .5rem; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+.hint.failed { color: var(--danger); }
+.login-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+
 #downloads { margin-top: 3rem; }
-#job-list { list-style: none; margin-top: .75rem; }
-#job-list li {
+#job-list, #login-list { list-style: none; margin-top: .75rem; }
+#job-list li, #login-list li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: .5rem 1rem;

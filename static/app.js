@@ -62,7 +62,10 @@ $("url-form").addEventListener("submit", async (event) => {
     const info = await api("/api/info", { method: "POST", body: { url }, signal: current.signal });
     if (current === request) showPreview({ ...info, url });
   } catch (error) {
-    if (current === request && error.name !== "AbortError") showError(error);
+    if (current === request && error.name !== "AbortError") {
+      showError(error);
+      if (error.code === "login_required") suggestLogin(url);
+    }
   } finally {
     if (current === request) $("loading").hidden = true;
   }
@@ -117,6 +120,67 @@ $("download-form").addEventListener("submit", async (event) => {
     $("start").disabled = false;
   }
 });
+
+// Anmeldungen
+
+let loginSite = null;  // Webseite, deren Anmeldefenster gerade offen ist
+
+function setLoginStatus(text, failed = false) {
+  $("login-status").textContent = text;
+  $("login-status").classList.toggle("failed", failed);
+}
+
+const loginErrorText = (error) => [error.message, error.detail].filter(Boolean).join(" ");
+
+function showLogins(state) {
+  $("login-start").disabled = Boolean(state.open);
+  $("login-finish").hidden = !state.open;
+  if (state.open) {
+    setLoginStatus(`Melde dich im neuen Fenster bei ${state.open} an. Danach das Fenster schließen oder hier klicken.`);
+  } else if (state.error) {
+    setLoginStatus(loginErrorText(state.error), true);
+  } else if (loginSite) {
+    setLoginStatus(`Gespeichert für ${loginSite}. Füge jetzt oben die Adresse des Videos ein.`);
+  }
+  loginSite = state.open;
+  $("login-list").replaceChildren(...state.sites.map((site) => {
+    const row = $("login-template").content.firstElementChild.cloneNode(true);
+    row.querySelector("p").textContent = site;
+    const button = row.querySelector("button");
+    button.setAttribute("aria-label", `Abmelden: ${site}`);
+    button.addEventListener("click", () => changeLogin(`/api/logins/${encodeURIComponent(site)}`, { method: "DELETE" }));
+    return row;
+  }));
+  if (state.open) setTimeout(() => changeLogin("/api/logins"), 1000);
+}
+
+async function changeLogin(path, options) {
+  try {
+    const state = await api(path, options);
+    // Während ein Fenster offen ist, fragt schon ein Zeitgeber nach dem Stand.
+    if (!options || options.body || !state.open) showLogins(state);
+  } catch (error) {
+    setLoginStatus(loginErrorText(error), true);
+    if (!options) setTimeout(() => changeLogin(path), 3000);
+  }
+}
+
+$("login-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  setLoginStatus("");
+  changeLogin("/api/logins", { method: "POST", body: { url: $("login-url").value.trim() } });
+});
+$("login-finish").addEventListener("click", () => {
+  $("login-finish").hidden = true;
+  changeLogin("/api/logins/finish", { method: "POST" });
+});
+changeLogin("/api/logins");
+
+// Schlägt die Prüfung wegen fehlender Anmeldung fehl, die Webseite gleich vorschlagen.
+function suggestLogin(url) {
+  $("login").open = true;
+  if (!loginSite) $("login-url").value = new URL(url).origin;
+}
 
 // Downloads
 

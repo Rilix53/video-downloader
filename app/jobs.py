@@ -105,10 +105,12 @@ class Job:
 
 
 class JobManager:
-    def __init__(self, downloads: Path, find_tools: Callable[[], Tools]):
+    def __init__(self, downloads: Path, find_tools: Callable[[], Tools],
+                 copy_cookies: Callable[[str, Path], Path | None] = lambda url, folder: None):
         self.downloads = downloads.resolve()
         self._work = self.downloads / ".tmp"
         self._find_tools = find_tools
+        self._copy_cookies = copy_cookies
         self._jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(MAX_PARALLEL, thread_name_prefix="download")
@@ -187,7 +189,7 @@ class JobManager:
 
     def _download(self, job: Job, folder: Path) -> dict:
         tools = self._find_tools()
-        args = ytdlp.download_args(tools, job.url, job.kind, job.height)
+        args = ytdlp.download_args(tools, job.url, job.kind, job.height, self._copy_cookies(job.url, folder))
         with self._lock:
             if job.status == "cancelled":
                 return {}

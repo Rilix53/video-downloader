@@ -87,6 +87,7 @@ def test_mp4_args_restrict_to_height():
     ("ERROR: Unsupported URL: https://example.com/", "unsupported"),
     ("ERROR: [youtube] x: Private video. Sign in if you've been granted access to this video", "private"),
     ("ERROR: [youtube] x: Sign in to confirm your age. This video may be inappropriate", "login_required"),
+    ("ERROR: [generic] x: Unable to download webpage: HTTP Error 401: Unauthorized", "login_required"),
     ("ERROR: [youtube] x: Sign in to confirm you’re not a bot. Use --cookies", "rate_limited"),
     ("ERROR: [x] This video is not available from your location due to geo restriction", "geo_blocked"),
     ("ERROR: [youtube] x: Video unavailable", "unavailable"),

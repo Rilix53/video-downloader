@@ -51,6 +51,9 @@ ffmpeg und Deno kommen über winget (`yt-dlp.FFmpeg`, `DenoLand.Deno`), yt-dlp �
 - Der Client schickt nur URL, Format-Art und Höhe, nie yt-dlp-Argumente, Format-Strings oder Pfade.
 - Dateien nur über die Job-ID ausliefern und prüfen, dass der aufgelöste Pfad in `downloads/` liegt.
 - Texte von yt-dlp (Titel, Fehler) im Frontend nur mit `textContent` einsetzen, nie mit `innerHTML`.
+- Anmeldungen (`login.py`, `browser.py`): Der Nutzer meldet sich selbst im Edge- oder Chrome-Fenster an, die App nimmt
+  nie Passwörter entgegen. Cookies nur für die gewählte Webseite speichern, nur in `logins/` (nie einchecken), nie an
+  das Frontend oder ins Log geben. yt-dlp bekommt immer eine Kopie. Gesperrte Seiten stehen in `BLOCKED_SITES`.
 - Server nur an `127.0.0.1` binden, mit einem einzigen Worker (Jobs liegen im Arbeitsspeicher).
 - `.bat`-Dateien nur in ASCII und mit CRLF speichern; `winget` darin mit `call` aufrufen.
 - UI-Texte und Fehlermeldungen auf Deutsch.

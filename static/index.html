@@ -59,6 +59,26 @@
       </form>
     </section>
 
+    <details id="login">
+      <summary>Bei einer Webseite anmelden</summary>
+      <p class="hint">Für Videos, die man erst nach der Anmeldung sieht. Es öffnet sich ein eigenes Browserfenster:
+        dort anmelden und das Fenster schließen. Dein Passwort sieht die App nicht. Lade nur Videos herunter, für die
+        du die Erlaubnis hast.</p>
+      <form id="login-form" novalidate>
+        <label for="login-url">Adresse der Webseite</label>
+        <div class="url-row">
+          <input id="login-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048"
+                 placeholder="https://…" aria-describedby="login-status">
+          <button id="login-start" type="submit">Anmeldefenster öffnen</button>
+        </div>
+      </form>
+      <div class="login-row">
+        <p id="login-status" class="hint" role="status"></p>
+        <button id="login-finish" class="primary" type="button" hidden>Ich bin angemeldet</button>
+      </div>
+      <ul id="login-list"></ul>
+    </details>
+
     <section id="downloads" aria-labelledby="downloads-title" hidden>
       <h2 id="downloads-title">Downloads</h2>
       <ul id="job-list"></ul>
@@ -67,6 +87,13 @@
     <p id="announcer" class="visually-hidden" role="status"></p>
     <noscript><p class="error">Diese App braucht JavaScript.</p></noscript>
   </main>
+
+  <template id="login-template">
+    <li>
+      <p class="job-title"></p>
+      <button type="button">Abmelden</button>
+    </li>
+  </template>
 
   <template id="job-template">
     <li>

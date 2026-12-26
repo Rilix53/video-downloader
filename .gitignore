@@ -13,6 +13,9 @@ downloads/*
 *.tmp
 *.log
 
+# Gespeicherte Anmeldungen: niemals hochladen
+logins/
+
 # Persönliche Einstellungen
 .env
 .claude/settings.local.json
